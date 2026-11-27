@@ -1,0 +1,18 @@
+{
+  "name": "filter-monitor-api",
+  "private": true,
+  "scripts": {
+    "postinstall": "npm --prefix dashboard install",
+    "build": "npm --prefix dashboard run build",
+    "ship": "npm run build && wrangler deploy",
+    "dev": "wrangler dev",
+    "dash": "npm --prefix dashboard run dev",
+    "db:schema": "wrangler d1 execute filter-monitor --remote --file=schema.sql",
+    "db:seed": "wrangler d1 execute filter-monitor --remote --file=seed.sql"
+  },
+  "devDependencies": {
+    "wrangler": "^4",
+    "@cloudflare/workers-types": "^5",
+    "typescript": "^5"
+  }
+}

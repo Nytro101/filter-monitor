@@ -1,0 +1,27 @@
+scenario,model,err_s
+official_train50,Ensemble (Hier. Bayes + boosting),9.8
+official_train50,Gamma process (random effect),25.0
+official_train50,Gradient boosting,10.4
+official_train50,Hierarchical Bayes physics,10.7
+official_train50,Hierarchical Bayes physics + covariates,22.7
+official_train50,Own trend (linear),89.9
+official_train50,"Physics curve, this unit only",341.1
+official_train50,Physics-guided GP,11.6
+official_train50,Physics-guided GP + covariates,23.5
+official_train50,Similarity (kernel),28.3
+official_train50,Timer (fleet life),35.5
+official_train6,Ensemble (Hier. Bayes + boosting),10.8
+official_train6,Ensemble (Hier. Bayes + boosting) (calibrated),10.8
+official_train6,Gamma process (random effect),28.0
+official_train6,Gradient boosting,15.1
+official_train6,Gradient boosting (calibrated),15.1
+official_train6,Hierarchical Bayes physics,12.0
+official_train6,Hierarchical Bayes physics (calibrated),12.0
+official_train6,Hierarchical Bayes physics + covariates,27.9
+official_train6,Own trend (linear),89.9
+official_train6,"Physics curve, this unit only",316.9
+official_train6,Physics-guided GP,11.7
+official_train6,Physics-guided GP (calibrated),11.7
+official_train6,Physics-guided GP + covariates,26.9
+official_train6,Similarity (kernel),32.5
+official_train6,Timer (fleet life),39.0

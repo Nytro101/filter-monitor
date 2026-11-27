@@ -1,0 +1,357 @@
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Activity, AlertTriangle, Box, Gauge, KeyRound, Moon, Sun, Timer, Waves } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { AnimatedNumber } from "@/components/AnimatedNumber";
+import type { MetricCfg, Series3D } from "@/components/Scene3D";
+const Chart3D = lazy(() => import("@/components/Scene3D").then((m) => ({ default: m.Chart3D })));
+import { MetricArea, PredictionChart } from "@/components/Charts";
+import { fmt, pairs, parseDetail, REMOVAL_LINE, setAccessCode, statusOf, type Cartridge, type Point, type Prediction } from "@/lib/api";
+import { useMonitor, type PerCart } from "@/lib/useMonitor";
+import { cn } from "@/lib/utils";
+
+const ease = [0.16, 1, 0.3, 1] as const;
+const rise = { hidden: { opacity: 0, y: 14 }, show: { opacity: 1, y: 0, transition: { duration: 0.6, ease } } };
+const stagger = { show: { transition: { staggerChildren: 0.06 } } };
+
+// ------------------------------------------------------------------ theme
+function useTheme() {
+  const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+    try { localStorage.setItem("fm-theme", dark ? "dark" : "light"); } catch { /* ignore */ }
+  }, [dark]);
+  return { dark, toggle: () => setDark((d) => !d) };
+}
+
+function ThemeToggle({ dark, toggle }: { dark: boolean; toggle: () => void }) {
+  return (
+    <Button variant="outline" size="icon" onClick={toggle} aria-label="Switch light or dark mode" className="relative overflow-hidden">
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span key={dark ? "m" : "s"} initial={{ y: -18, opacity: 0, rotate: -60 }} animate={{ y: 0, opacity: 1, rotate: 0 }}
+          exit={{ y: 18, opacity: 0, rotate: 60 }} transition={{ duration: 0.25 }}>
+          {dark ? <Moon /> : <Sun />}
+        </motion.span>
+      </AnimatePresence>
+    </Button>
+  );
+}
+
+function Logo() {
+  return (
+    <div className="flex items-center gap-2.5">
+      <div className="grid size-8 place-items-center rounded-md border bg-card">
+        <svg viewBox="0 0 24 24" className="size-5"><path d="M3 17 L8 9 L12 13 L16 6 L21 10" fill="none" stroke="var(--primary)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </div>
+      <div className="leading-tight">
+        <div className="text-sm font-semibold tracking-tight">FM-1 Filter Monitor</div>
+        <div className="text-[11px] text-muted-foreground">filter end-of-life, measured</div>
+      </div>
+    </div>
+  );
+}
+
+function LiveDot({ live, updatedAt }: { live: string; updatedAt: Date | null }) {
+  const color = live === "live" ? "var(--ok)" : live === "error" ? "var(--bad)" : "var(--muted-foreground)";
+  return (
+    <div className="hidden items-center gap-2 text-xs text-muted-foreground md:flex">
+      <span className="relative flex size-2">
+        {live === "live" && <motion.span className="absolute inset-0" style={{ background: color }}
+          animate={{ scale: [1, 2.6], opacity: [0.6, 0] }} transition={{ duration: 1.8, repeat: Infinity }} />}
+        <span className="relative size-2" style={{ background: color }} />
+      </span>
+      <span className="num">{live === "live" ? `Live · ${updatedAt?.toLocaleTimeString() ?? ""}` : live === "error" ? "Reconnecting…" : "Connecting…"}</span>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ 3D metrics
+function metricCfgs(all: Point[], preds: Prediction[][]): Record<string, MetricCfg & { title: string; desc: string }> {
+  const dps = all.map((p) => p.dp).filter((v): v is number => v != null);
+  const afs = all.map((p) => p.after).filter((v): v is number => v != null);
+  const lefts = preds.flat().flatMap((p) => [p.liters_left, p.band_hi]).filter((v): v is number => v != null);
+  // robust floor: 3rd percentile, so one dip does not squash every ribbon
+  const rs = all.map((p) => p.removal).filter((v): v is number => v != null).sort((a, b) => a - b);
+  const minR = Math.min(0.75, rs.length ? rs[Math.floor(rs.length * 0.03)] : 0.7);
+  return {
+    removal: { key: "removal", title: "Particle removal", desc: "Each ribbon is one cartridge. Drops below the red plane are breakthrough.",
+      yLabel: "Removal", yMin: Math.max(0, Math.floor(minR * 20) / 20 - 0.05), yMax: 1, yFmt: (v) => fmt(v * 100, 0) + "%",
+      threshold: { y: REMOVAL_LINE, label: "85% line" }, good: (t) => t },
+    dp: { key: "dp", title: "Pressure drop", desc: "Rising walls mean the cartridge is clogging.",
+      yLabel: "ΔP", yMin: 0, yMax: Math.max(1, ...dps) * 1.05, yFmt: (v) => fmt(v, 1), good: (t) => 1 - t },
+    after: { key: "after", title: "Scatter after filter", desc: "Particles getting through. Spikes are pulses or caused failures.",
+      yLabel: "Scatter", yMin: 0, yMax: Math.max(1, ...afs) * 1.05, yFmt: (v) => fmt(v, 0), good: (t) => 1 - Math.min(1, t * 2.2) },
+    left: { key: "left", title: "Liters left (model)", desc: "The ensemble's prediction as each cartridge aged.",
+      yLabel: "Liters left", yMin: 0, yMax: Math.max(50, ...lefts), yFmt: (v) => fmt(v, 0) + " L", good: (t) => Math.min(1, t * 2.5) },
+  };
+}
+
+// ------------------------------------------------------------------ app
+export default function App() {
+  const { dark, toggle } = useTheme();
+  const m = useMonitor();
+  const [cid, setCid] = useState<string | null>(null);
+  const [metric, setMetric] = useState("removal");
+  const [code, setCode] = useState("");
+
+  const carts = m.detail?.cartridges ?? [];
+  useEffect(() => {
+    if (!carts.length) { setCid(null); return; }
+    if (!cid || !carts.some((c) => c.id === cid)) setCid((carts.find((c) => c.status === "active") ?? carts[carts.length - 1]).id);
+  }, [carts, cid]);
+
+  const per = useMemo(() => Object.fromEntries(carts.map((c) => [c.id, pairs(m.data[c.id]?.readings ?? [])])), [carts, m.data]);
+  const cart = carts.find((c) => c.id === cid) ?? carts.find((c) => c.status === "active") ?? carts[carts.length - 1] ?? null;
+  const d: PerCart = (cart && m.data[cart.id]) || { readings: [], events: [], preds: [] };
+  const P = (cart && per[cart.id]) || [];
+  const lastPred = d.preds[d.preds.length - 1] ?? cart?.latest_prediction ?? null;
+  const removal = P[P.length - 1]?.removal ?? lastPred?.current_removal ?? null;   // measured, same as the chart
+  const status = cart ? statusOf(cart, lastPred, removal) : null;
+  const used = lastPred?.liters_used ?? P[P.length - 1]?.liters ?? null;
+  const device = m.detail?.devices.find((x) => x.id === cart?.device_id);
+  const alerts = d.events.filter((e) => e.type === "alert").map((e) => Number(parseDetail(e.detail).liters)).filter((x) => !Number.isNaN(x));
+
+  const cfgs = useMemo(() => metricCfgs(Object.values(per).flat(), carts.map((c) => m.data[c.id]?.preds ?? [])), [per, carts, m.data]);
+  const cfg = cfgs[metric];
+  const series: Series3D[] = carts.map((c, i) => ({
+    id: c.id, label: `C${i + 1}`, selected: c.id === cart?.id,
+    points: metric === "left"
+      ? (m.data[c.id]?.preds ?? []).filter((p) => p.liters_left != null).map((p) => ({ x: p.liters_used, y: p.liters_left! }))
+      : (per[c.id] ?? []).filter((p) => p[metric as keyof Point] != null).map((p) => ({ x: p.liters, y: p[metric as keyof Point] as number })),
+  }));
+
+  const unlock = async (e: React.FormEvent) => { e.preventDefault(); if (!code.trim()) return; setAccessCode(code); setCode(""); await m.reload(); };
+
+  return (
+    <TooltipProvider delayDuration={150}>
+      <header className="sticky top-0 z-40 border-b bg-background/70 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-[1320px] flex-wrap items-center gap-3 px-5 py-3">
+          <Logo />
+          <div className="mx-2 hidden h-6 w-px bg-border sm:block" />
+          <Select value={m.hid ?? undefined} onValueChange={(v) => m.setHid(v)}>
+            <SelectTrigger className="w-[230px]"><SelectValue placeholder="Household" /></SelectTrigger>
+            <SelectContent>
+              {m.households.map((h) => <SelectItem key={h.id} value={h.id}>{h.name}{h.is_demo ? "  · demo" : ""}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <div className="flex-1" />
+          <form onSubmit={unlock} className="flex items-center gap-1.5">
+            <div className="relative">
+              <KeyRound className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Access code" className="w-36 pl-8" autoComplete="off" />
+            </div>
+            <Button variant="outline" type="submit">Unlock</Button>
+          </form>
+          <LiveDot live={m.live} updatedAt={m.updatedAt} />
+          <ThemeToggle dark={dark} toggle={toggle} />
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-[1320px] px-5 pt-5 pb-16">
+        {m.error && !m.detail && (
+          <Card className="mb-5 border-bad/40"><CardContent className="pt-4 text-sm">Could not reach the API ({m.error}).</CardContent></Card>
+        )}
+
+        {/* cartridge rail */}
+        <div className="mb-5 flex items-end gap-1 overflow-x-auto border-b">
+          {carts.map((c, i) => {
+            const st = statusOf(c, m.data[c.id]?.preds.at(-1) ?? c.latest_prediction, per[c.id]?.at(-1)?.removal);
+            const sel = c.id === cart?.id;
+            return (
+              <button key={c.id} onClick={() => setCid(c.id)}
+                className={cn("relative flex shrink-0 items-center gap-2 px-3.5 pt-1 pb-3 text-sm transition-colors",
+                  sel ? "text-foreground" : "text-muted-foreground hover:text-foreground")}>
+                <span className="size-1.5" style={{ background: `var(--${st.tone === "neutral" ? "muted-foreground" : st.tone})` }} />
+                <span className="font-medium">Cartridge {i + 1}</span>
+                <span className="text-xs opacity-70">{st.label}</span>
+                {sel && <motion.span layoutId="rail" className="absolute inset-x-0 -bottom-px h-0.5 bg-primary" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
+              </button>
+            );
+          })}
+        </div>
+
+        <AnimatePresence>
+          {cart?.is_simulated ? (
+            <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
+              className="mb-5 flex items-center gap-2.5 rounded-md border border-warn/30 bg-warn/5 px-3.5 py-2 text-xs text-muted-foreground">
+              <AlertTriangle className="size-4 shrink-0 text-warn" />
+              <span><span className="font-semibold text-foreground">Simulated data.</span> This cartridge comes from the v0 simulator, not a real filter. Its numbers are not measured results.</span>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+
+        {cart && (
+          <motion.div variants={stagger} initial="hidden" animate="show" className="grid gap-5">
+            {/* hero: status + 3D */}
+            <div className="grid gap-5 lg:grid-cols-12">
+              <motion.div key={cart.id} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease }} className="lg:col-span-4">
+                <Card className="h-full">
+                  <CardHeader>
+                    <div>
+                      <CardDescription className="uppercase tracking-wider">Status</CardDescription>
+                      <div className="mt-1.5">{status && <Badge tone={status.tone}>{status.label}</Badge>}</div>
+                    </div>
+                    <div className="text-right text-xs text-muted-foreground">
+                      <div>{cart.model}</div>
+                      <div className="num">rated {fmt(cart.rated_l)} L</div>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="mt-6 flex flex-col gap-6">
+                    <div>
+                      <div className="text-xs uppercase tracking-wider text-muted-foreground">Liters left · model</div>
+                      <div className="num mt-1 text-6xl font-semibold tracking-tighter">
+                        {lastPred?.liters_left == null ? <span className="text-4xl text-muted-foreground">n/a</span> : <>
+                          <AnimatedNumber value={lastPred.liters_left} /><span className="ml-1.5 text-2xl font-normal text-muted-foreground">L</span></>}
+                      </div>
+                      <RangeBar status={cart.status} lo={lastPred?.band_lo} hi={lastPred?.band_hi} mid={lastPred?.liters_left} max={Math.max(cart.rated_l * 1.5, lastPred?.band_hi ?? 0)} />
+                    </div>
+                    <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border bg-border">
+                      <Stat icon={<Waves />} label="Removal now" tip="Latest measured value: 1 − scatter after ÷ scatter before. Alarm below 85%."
+                        value={<AnimatedNumber value={removal == null ? null : removal * 100} decimals={1} suffix="%" />}
+                        tone={removal != null && removal < REMOVAL_LINE ? "bad" : undefined} />
+                      <Stat icon={<Gauge />} label="Liters used" value={<AnimatedNumber value={used} />} />
+                      <Stat icon={<Timer />} label="Fail in next 50 L" tip="Model probability the cartridge crosses the line within 50 L."
+                        value={lastPred?.p_fail_next_50l == null ? "–" : <AnimatedNumber value={lastPred.p_fail_next_50l * 100} suffix="%" />} />
+                      <Stat icon={<Activity />} label="Alerts" value={<AnimatedNumber value={alerts.length} />} />
+                    </div>
+                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                      <span className="flex items-center gap-1.5"><Box className="size-3.5" />{device?.label ?? "–"}</span>
+                      <span>last seen {device?.last_seen ? new Date(device.last_seen).toLocaleString() : "never"}</span>
+                    </div>
+                  </CardContent>
+                </Card>
+              </motion.div>
+
+              <motion.div variants={rise} className="lg:col-span-8">
+                <Card className="h-full overflow-hidden">
+                  <CardHeader>
+                    <div>
+                      <CardTitle>{cfg.title} · every cartridge in 3D</CardTitle>
+                      <CardDescription>{cfg.desc} Drag to orbit, scroll to zoom, click a ribbon to open it.</CardDescription>
+                    </div>
+                    <Tabs value={metric} onValueChange={setMetric}>
+                      <TabsList>
+                        <TabsTrigger value="removal">Removal</TabsTrigger>
+                        <TabsTrigger value="dp">ΔP</TabsTrigger>
+                        <TabsTrigger value="after">Scatter</TabsTrigger>
+                        <TabsTrigger value="left">Liters left</TabsTrigger>
+                      </TabsList>
+                    </Tabs>
+                  </CardHeader>
+                  <div className="relative h-[430px] grid-bg">
+                    <Suspense fallback={<div className="grid h-full place-items-center text-xs text-muted-foreground">Loading 3D…</div>}>
+                      <Chart3D series={series} cfg={cfg} dark={dark} onSelect={setCid} />
+                    </Suspense>
+                  </div>
+                </Card>
+              </motion.div>
+            </div>
+
+            {/* precise 2D charts */}
+            <div className="grid gap-5 md:grid-cols-2">
+              <ChartCard title="Particle removal" desc="Falling toward the dashed line means breakthrough.">
+                <MetricArea id="rem" data={P.filter((p) => p.removal != null)} dataKey="removal" color="var(--chart-1)" pct
+                  threshold={{ y: REMOVAL_LINE, label: "85% line" }} alerts={alerts} yDomain={[(min: number) => Math.max(0, Math.floor(min * 10) / 10), 1]} />
+              </ChartCard>
+              <ChartCard title="Liters left (model prediction)" desc="Shaded band is the calibrated likely range. It should tighten with age.">
+                <PredictionChart data={d.preds.filter((p) => p.liters_left != null).map((p) => ({
+                  liters: p.liters_used, left: p.liters_left, band: p.band_lo != null && p.band_hi != null ? [p.band_lo, p.band_hi] : null }))} />
+              </ChartCard>
+              <ChartCard title="Pressure drop across filter" desc="Inlet minus outlet pressure. A rising drop means clogging.">
+                <MetricArea id="dp" data={P.filter((p) => p.dp != null)} dataKey="dp" color="var(--chart-2)" digits={1} />
+              </ChartCard>
+              <ChartCard title="Scatter after the filter" desc="Raw IR scatter downstream. Rising means more particles getting through.">
+                <MetricArea id="aft" data={P.filter((p) => p.after != null)} dataKey="after" color="var(--chart-3)" alerts={alerts} />
+              </ChartCard>
+            </div>
+
+            <motion.div variants={rise}>
+              <Card>
+                <CardHeader><div><CardTitle>Events</CardTitle><CardDescription>Change-detector alerts, installs, caused failures and notes</CardDescription></div></CardHeader>
+                <CardContent className="mt-3">
+                  <Timeline events={d.events} />
+                </CardContent>
+              </Card>
+            </motion.div>
+          </motion.div>
+        )}
+
+        {!cart && m.detail && <div className="py-24 text-center text-sm text-muted-foreground">This household has no cartridges yet.</div>}
+
+        <p className="mt-8 max-w-3xl text-xs leading-relaxed text-muted-foreground">
+          Status labels use display rules (85% removal line, 50 L warning), not the model. Liters left comes from the calibrated
+          ensemble trained on past cartridges. Data refreshes every 10 seconds.
+        </p>
+      </main>
+    </TooltipProvider>
+  );
+}
+
+// ------------------------------------------------------------------ pieces
+function ChartCard({ title, desc, children }: { title: string; desc: string; children: React.ReactNode }) {
+  return (
+    <motion.div variants={rise}>
+      <Card>
+        <CardHeader><div><CardTitle>{title}</CardTitle><CardDescription>{desc}</CardDescription></div></CardHeader>
+        <CardContent className="mt-2">{children}</CardContent>
+      </Card>
+    </motion.div>
+  );
+}
+
+function Stat({ icon, label, value, tip, tone }: { icon: React.ReactNode; label: string; value: React.ReactNode; tip?: string; tone?: "bad" }) {
+  const body = (
+    <div className="bg-card px-3.5 py-3">
+      <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-muted-foreground [&_svg]:size-3.5">{icon}{label}</div>
+      <div className={cn("num mt-1 text-xl font-semibold", tone === "bad" && "text-bad")}>{value}</div>
+    </div>
+  );
+  if (!tip) return body;
+  return <Tooltip><TooltipTrigger asChild>{body}</TooltipTrigger><TooltipContent>{tip}</TooltipContent></Tooltip>;
+}
+
+function RangeBar({ lo, hi, mid, max, status }: { lo?: number | null; hi?: number | null; mid?: number | null; max: number; status: string }) {
+  if (lo == null || hi == null || mid == null) return <div className="mt-3 text-xs text-muted-foreground">
+    {status === "active" ? "No prediction yet. The model runner has not scored this cartridge." : "This cartridge is finished, so the model no longer predicts it."}</div>;
+  const pct = (v: number) => `${Math.max(0, Math.min(100, (v / max) * 100))}%`;
+  return (
+    <div className="mt-4">
+      <div className="relative h-2 bg-muted">
+        <motion.div className="absolute inset-y-0 bg-primary/30" initial={{ left: pct(mid), right: `calc(100% - ${pct(mid)})` }}
+          animate={{ left: pct(lo), right: `calc(100% - ${pct(hi)})` }} transition={{ duration: 1, ease }} />
+        <motion.div className="absolute -top-1 h-4 w-0.5 bg-primary" initial={{ left: "0%" }} animate={{ left: pct(mid) }} transition={{ duration: 1, ease }} />
+      </div>
+      <div className="num mt-1.5 flex justify-between text-[11px] text-muted-foreground">
+        <span>0</span><span>likely {fmt(lo)}–{fmt(hi)} L</span><span>{fmt(max)}</span>
+      </div>
+    </div>
+  );
+}
+
+function Timeline({ events }: { events: { ts: string; type: string; detail: string }[] }) {
+  if (!events.length) return <div className="py-6 text-center text-xs text-muted-foreground">No events</div>;
+  const tone: Record<string, string> = { alert: "var(--warn)", caused_failure: "var(--bad)", install: "var(--ok)", remove: "var(--muted-foreground)", note: "var(--primary)" };
+  return (
+    <ol className="relative ml-1 border-l">
+      {events.slice().reverse().slice(0, 14).map((e, i) => {
+        const det = Object.entries(parseDetail(e.detail)).map(([k, v]) => `${k}: ${typeof v === "number" ? fmt(v, 2) : String(v)}`).join(" · ");
+        return (
+          <motion.li key={i} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.03 }} className="relative pb-3.5 pl-5 last:pb-0">
+            <span className="absolute top-1.5 -left-[4.5px] size-2" style={{ background: tone[e.type] ?? "var(--muted-foreground)" }} />
+            <div className="flex flex-wrap items-baseline gap-x-3 text-sm">
+              <span className="font-medium capitalize">{e.type.replace("_", " ")}</span>
+              <span className="num text-xs text-muted-foreground">{new Date(e.ts).toLocaleString()}</span>
+            </div>
+            {det && <div className="num mt-0.5 text-xs text-muted-foreground">{det}</div>}
+          </motion.li>
+        );
+      })}
+    </ol>
+  );
+}

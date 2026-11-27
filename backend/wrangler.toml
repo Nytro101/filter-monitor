@@ -1,0 +1,16 @@
+name = "filter-monitor-api"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "filter-monitor"
+database_id = "bbbe313e-d637-44ed-a756-3e33a3cbb10a"
+
+[observability]
+enabled = true
+
+# The React dashboard, built by `npm run build` into dashboard/dist and served at "/".
+# Requests that are not a file (all of /api/...) go to the Worker.
+[assets]
+directory = "./dashboard/dist"
