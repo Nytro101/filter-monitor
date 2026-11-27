@@ -2,13 +2,14 @@
   "name": "filter-monitor-api",
   "private": true,
   "scripts": {
-    "postinstall": "npm --prefix dashboard install",
-    "build": "npm --prefix dashboard run build",
+    "postinstall": "npm --prefix dashboard install && npm --prefix twin install",
+    "build": "npm --prefix dashboard run build && npm --prefix twin run build",
     "ship": "npm run build && wrangler deploy",
     "dev": "wrangler dev",
     "dash": "npm --prefix dashboard run dev",
     "db:schema": "wrangler d1 execute filter-monitor --remote --file=schema.sql",
-    "db:seed": "wrangler d1 execute filter-monitor --remote --file=seed.sql"
+    "db:seed": "wrangler d1 execute filter-monitor --remote --file=seed.sql",
+    "twin": "npm --prefix twin run dev"
   },
   "devDependencies": {
     "wrangler": "^4",

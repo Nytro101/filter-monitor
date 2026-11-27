@@ -1,0 +1,157 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* on the cyanotype scene (dark context) */
+  --color-ink: #eef1f3;
+  --color-muted: #aebbc8;
+  --color-line: rgb(255 255 255 / 0.16);
+  --color-accent: #f0c03a;   /* sodium lamp: the one action color */
+  --color-amber: #d9953a;    /* ochre: unfiltered water, kaolin */
+  --color-coral: #e5583f;    /* madder: failure */
+  --color-mint: #4cc2a8;     /* verdigris: filtered water, healthy */
+  --color-violet: #a9b3bf;   /* graphite: the simulator's truth */
+  --color-paper: #e7ebe3;
+  --color-paper-ink: #13212e;
+  --color-screen: #0f1d2b;
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  background: #143a66;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+::selection { background: rgb(240 192 58 / 0.35); }
+
+@layer components {
+/* ---------- surfaces ----------
+   paper: the explanation and control sheets. Solid, matte, dark ink. Redefines the color
+          tokens inside it so every text-ink / text-accent etc. reads on paper.
+   screen: dark instrument insets inside paper, for live data and diagrams.
+   glass: only the floating keys and bars that sit directly on the 3D scene. */
+.panel, .paper {
+  --color-ink: #13212e;
+  --color-muted: #586472;
+  --color-line: rgb(19 33 46 / 0.14);
+  --color-accent: #8a6100;
+  --color-amber: #9a5a12;
+  --color-coral: #b02e22;
+  --color-mint: #11705e;
+  --color-violet: #4c5866;
+  color: var(--color-ink);
+  background: var(--color-paper);
+  border: 1px solid rgb(255 255 255 / 0.55);
+  border-radius: 14px;
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.6) inset, 0 24px 48px -24px rgb(4 14 28 / 0.65), 0 2px 6px rgb(4 14 28 / 0.25);
+}
+.screen {
+  --color-ink: #eef1f3;
+  --color-muted: #9fadba;
+  --color-line: rgb(255 255 255 / 0.12);
+  --color-accent: #f0c03a;
+  --color-amber: #d9953a;
+  --color-coral: #e5583f;
+  --color-mint: #4cc2a8;
+  --color-violet: #a9b3bf;
+  color: var(--color-ink);
+  background: var(--color-screen);
+  border-radius: 10px;
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.5), 0 1px 0 rgb(255 255 255 / 0.7);
+}
+.glass {
+  position: relative;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.06));
+  border: 1px solid rgb(255 255 255 / 0.22);
+  border-radius: 14px;
+  backdrop-filter: blur(22px) saturate(1.5);
+  -webkit-backdrop-filter: blur(22px) saturate(1.5);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 16px 36px -20px rgb(4 14 28 / 0.8);
+}
+/* keys: glass caps on the scene */
+.key {
+  position: relative;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  color: #f4f6f7; cursor: pointer; user-select: none;
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.22), rgb(255 255 255 / 0.08));
+  border: 1px solid rgb(255 255 255 / 0.24);
+  backdrop-filter: blur(14px) saturate(1.5);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), inset 0 -2px 0 rgb(0 0 0 / 0.18), 0 2px 4px -1px rgb(0 0 0 / 0.35);
+  transition: transform 110ms ease, background 150ms ease, color 150ms ease;
+}
+.key:hover { background: linear-gradient(180deg, rgb(255 255 255 / 0.3), rgb(255 255 255 / 0.12)); }
+.key:active { transform: translateY(1px); box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.3); }
+.key:disabled { opacity: 0.4; cursor: default; transform: none; }
+/* lit key: paper cap, ink legend */
+.key-on, .key[aria-pressed="true"] {
+  color: #13212e;
+  background: linear-gradient(180deg, #f7f8f4, #e2e7de);
+  border-color: rgb(255 255 255 / 0.85);
+  box-shadow: inset 0 1px 0 #fff, inset 0 -2px 0 rgb(19 33 46 / 0.16), 0 2px 4px -1px rgb(0 0 0 / 0.35);
+}
+/* the one action key: sodium */
+.key-accent {
+  color: #2a1d00;
+  background: linear-gradient(180deg, #f8d46a, #eab52b);
+  border-color: #fbe39a;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.7), inset 0 -2px 0 rgb(120 80 0 / 0.35), 0 2px 4px -1px rgb(0 0 0 / 0.35);
+}
+.key-accent:hover { background: linear-gradient(180deg, #fbdc80, #efbd3a); }
+/* keys on paper: printed caps */
+.panel .key, .paper .key {
+  color: #13212e; backdrop-filter: none; -webkit-backdrop-filter: none;
+  background: linear-gradient(180deg, #fbfcf9, #edf0ea);
+  border-color: rgb(19 33 46 / 0.16);
+  box-shadow: inset 0 1px 0 #fff, inset 0 -2px 0 rgb(19 33 46 / 0.09), 0 1px 2px rgb(19 33 46 / 0.12);
+}
+.panel .key:hover, .paper .key:hover { background: linear-gradient(180deg, #ffffff, #f1f4ee); }
+.panel .key-on, .panel .key[aria-pressed="true"] { color: #f4f6f2; background: linear-gradient(180deg, #24384b, #13212e); border-color: #13212e; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.15), 0 1px 2px rgb(19 33 46 / 0.3); }
+.panel .key-accent { color: #2a1d00; background: linear-gradient(180deg, #f8d46a, #eab52b); border-color: #d9a51f; }
+.key-danger, .panel .key-danger { color: #5c140d; background: linear-gradient(180deg, #f6d9d2, #eec3b9); border-color: rgb(176 46 34 / 0.35); }
+.key-warn, .panel .key-warn { color: #4d2c05; background: linear-gradient(180deg, #f6e4c6, #eed3a6); border-color: rgb(154 90 18 / 0.35); }
+}
+
+/* section heading inside a sheet: sentence case, quiet */
+.h-sec { font-size: 13px; font-weight: 600; color: var(--color-muted); letter-spacing: 0; }
+/* readouts: tabular figures, slightly condensed so numbers line up */
+.num { font-variant-numeric: tabular-nums; font-stretch: 88%; }
+button, [role=tab], input, select { touch-action: manipulation; }
+:focus-visible { outline: 2px solid #f0c03a; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+.scroll-thin { scrollbar-width: thin; scrollbar-color: rgb(19 33 46 / 0.25) transparent; }
+.label-chip {
+  font: 500 11px/1 var(--font-sans);
+  color: #13212e;
+  background: #e7ebe3;
+  border-left: 3px solid #13212e;
+  border-radius: 4px;
+  padding: 4px 7px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 6px 14px -8px rgb(4 14 28 / 0.7);
+}
+.label-chip b { color: #13212e; font-weight: 700; margin-right: 4px; }
+input[type=range].slider { appearance: none; height: 4px; border-radius: 2px; background: rgb(255 255 255 / 0.22); outline: none; }
+input[type=range].slider::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border-radius: 4px; background: #f0c03a; border: 2px solid #13212e; cursor: pointer; }
+input[type=range].slider::-moz-range-thumb { width: 14px; height: 14px; border-radius: 4px; background: #f0c03a; border: 2px solid #13212e; cursor: pointer; }
+.sch-flow { stroke-dasharray: 3 7; animation-name: schdash; animation-timing-function: linear; animation-iteration-count: infinite; }
+.sch-flow.rev { animation-direction: reverse; }
+@keyframes schdash { to { stroke-dashoffset: -20; } }
+@media (prefers-reduced-motion: reduce) { .sch-flow { animation: none; } }
+.lcd { background: linear-gradient(180deg, #0b1f14, #08170f); box-shadow: inset 0 2px 8px rgb(0 0 0 / .6), inset 0 0 0 1px rgb(110 231 183 / .15); }
+.lcd-digits { font-family: var(--font-mono); color: #b9e8a8; }
+
+.pin-chip { display:flex; align-items:center; gap:4px; font: 500 10px/1 var(--font-sans); color:#eaf3ff; background: rgb(6 20 42 / .88); border:1px solid; border-radius:2px; padding:2px 4px; white-space:nowrap; transform: translateY(-10px); }
+.pin-chip b { font-family: var(--font-mono); color:#9db6d6; font-weight:600; }
+.pin-chip i { font-style:normal; font-family: var(--font-mono); font-size:9px; opacity:.95; }
+
+.rig-chip { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; white-space: nowrap; font: 600 13px/1.15 var(--font-sans); color: #13212e; background: #e7ebe3; border-left: 3px solid #13212e; border-radius: 4px; padding: 4px 8px 4px 7px; box-shadow: 0 6px 14px -8px rgb(4 14 28 / 0.7), 0 1px 2px rgb(4 14 28 / 0.3); }
+.rig-chip i { font: 500 11px/1.2 var(--font-sans); font-variant-numeric: tabular-nums; font-style: normal; color: #4a5664; }
+.rig-chip.warn { border-left-color: #b02e22; }
+.rig-chip.warn i { color: #b02e22; }

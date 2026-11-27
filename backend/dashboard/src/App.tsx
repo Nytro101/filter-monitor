@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Activity, AlertTriangle, Box, Gauge, House, KeyRound, Moon, Move3d, Sun, Timer, Waves } from "lucide-react";
+import { Activity, AlertTriangle, ArrowUpRight, Box, Gauge, House, KeyRound, Moon, Move3d, Sun, Timer, Waves } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -250,6 +250,9 @@ export default function App() {
                       <span className="flex items-center gap-1.5"><Box className="size-3.5" />{device?.label ?? "–"}</span>
                       <span>last seen {device?.last_seen ? new Date(device.last_seen).toLocaleString() : "never"}</span>
                     </div>
+                    <Button asChild variant="outline" className="w-full justify-between">
+                      <a href={`/twin/?hh=${m.hid}&live=${cart.id}`}>Open this cartridge in the 3D twin <ArrowUpRight /></a>
+                    </Button>
                   </CardContent>
                 </Card></Spotlight>
               </motion.div>
