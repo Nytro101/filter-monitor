@@ -12,8 +12,8 @@ import { AnimatedNumber } from "@/components/AnimatedNumber";
 import { Spotlight } from "@/components/Spotlight";
 import { Switch } from "@/components/ui/switch";
 import { Kbd } from "@/components/ui/kbd";
-import { useDrawChart, useIntro, useScrollReveal } from "@/lib/anim";
-import { animate, svg } from "animejs";
+import { reduced, useDrawChart, useIntro, useScrollReveal } from "@/lib/anim";
+import { animate, splitText, stagger as aStagger, svg } from "animejs";
 import type { MetricCfg, Series3D } from "@/components/Scene3D";
 const Chart3D = lazy(() => import("@/components/Scene3D").then((m) => ({ default: m.Chart3D })));
 import { MetricArea, PredictionChart } from "@/components/Charts";
@@ -64,7 +64,7 @@ function Logo() {
       </div>
       <div className="leading-tight">
         <div data-anim="title" className="text-sm font-semibold tracking-tight">FM-1 Filter Monitor</div>
-        <div className="text-[11px] text-muted-foreground">filter end-of-life, measured</div>
+        <div className="text-[12.5px] text-muted-foreground">filter end-of-life, measured</div>
       </div>
     </div>
   );
@@ -79,7 +79,7 @@ function LiveDot({ live, updatedAt }: { live: string; updatedAt: Date | null }) 
           animate={{ scale: [1, 2.6], opacity: [0.6, 0] }} transition={{ duration: 1.8, repeat: Infinity }} />}
         <span className="relative size-2" style={{ background: color }} />
       </span>
-      <span className="num">{live === "live" ? `Live · ${updatedAt?.toLocaleTimeString() ?? ""}` : live === "error" ? "Reconnecting…" : "Connecting…"}</span>
+      <span className="num text-[12.5px]">{live === "live" ? `Live · ${updatedAt?.toLocaleTimeString() ?? ""}` : live === "error" ? "Reconnecting…" : "Connecting…"}</span>
     </div>
   );
 }
@@ -189,11 +189,12 @@ export default function App() {
             const sel = c.id === cart?.id;
             return (
               <button key={c.id} onClick={() => setCid(c.id)}
-                className={cn("relative flex shrink-0 items-center gap-2 px-3.5 pt-1 pb-3 text-sm transition-colors",
+                className={cn("relative flex shrink-0 items-center gap-2 px-3.5 pt-1 pb-3 text-[14px] transition-colors",
                   sel ? "text-foreground" : "text-muted-foreground hover:text-foreground")}>
-                <span className="size-1.5" style={{ background: `var(--${st.tone === "neutral" ? "muted-foreground" : st.tone})` }} />
+                <span className="size-2" style={{ background: `var(--${st.tone === "neutral" ? "muted-foreground" : st.tone})` }} />
                 <span className="font-medium">Cartridge {i + 1}</span>
-                <span className="text-xs opacity-70">{st.label}</span>
+                <span className="text-[13px] text-muted-foreground">{st.label}</span>
+                {c.alert_count > 0 && <span className="num rounded-[3px] bg-warn/15 px-1.5 text-[12px] font-semibold text-warn">{c.alert_count}</span>}
                 <Spark points={(per[c.id] ?? []).map((p) => p.removal).filter((v): v is number => v != null)} active={sel} />
                 {sel && <motion.span layoutId="rail" className="absolute inset-x-0 -bottom-px h-0.5 bg-primary" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
               </button>
@@ -204,7 +205,7 @@ export default function App() {
         <AnimatePresence>
           {cart?.is_simulated ? (
             <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
-              className="mb-5 flex items-center gap-2.5 rounded-md border border-warn/30 bg-warn/5 px-3.5 py-2 text-xs text-muted-foreground">
+              className="mb-5 flex items-center gap-2.5 rounded-md border border-warn/30 bg-warn/5 px-4 py-2.5 text-[13.5px] text-muted-foreground">
               <AlertTriangle className="size-4 shrink-0 text-warn" />
               <span><span className="font-semibold text-foreground">Simulated data.</span> This cartridge comes from the v0 simulator, not a real filter. Its numbers are not measured results.</span>
             </motion.div>
@@ -219,18 +220,18 @@ export default function App() {
                 <Spotlight className="h-full"><Card className="h-full">
                   <CardHeader>
                     <div>
-                      <CardDescription className="uppercase tracking-wider">Status</CardDescription>
-                      <div className="mt-1.5">{status && <Badge tone={status.tone}>{status.label}</Badge>}</div>
+                      <CardDescription>Status</CardDescription>
+                      <div className="mt-2">{status && <RollBadge tone={status.tone} label={status.label} />}</div>
                     </div>
-                    <div className="text-right text-xs text-muted-foreground">
+                    <div className="text-right text-[13px] text-muted-foreground">
                       <div>{cart.model}</div>
                       <div className="num">rated {fmt(cart.rated_l)} L</div>
                     </div>
                   </CardHeader>
                   <CardContent className="mt-6 flex flex-col gap-6">
                     <div>
-                      <div className="text-xs uppercase tracking-wider text-muted-foreground">Liters left · model</div>
-                      <div className="num mt-1 text-6xl font-semibold tracking-tighter">
+                      <div className="text-[13px] text-muted-foreground">Liters left (model)</div>
+                      <div className="dots-bg num -mx-2 mt-2 rounded-md px-2 py-2 text-7xl font-semibold tracking-tighter">
                         {lastPred?.liters_left == null ? <span className="text-4xl text-muted-foreground">n/a</span> : <>
                           <AnimatedNumber value={lastPred.liters_left} /><span className="ml-1.5 text-2xl font-normal text-muted-foreground">L</span></>}
                       </div>
@@ -245,7 +246,7 @@ export default function App() {
                         value={lastPred?.p_fail_next_50l == null ? "–" : <AnimatedNumber value={lastPred.p_fail_next_50l * 100} suffix="%" />} />
                       <Stat icon={<Activity />} label="Alerts" value={<AnimatedNumber value={alerts.length} />} />
                     </div>
-                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <div className="flex items-center justify-between text-[13px] text-muted-foreground">
                       <span className="flex items-center gap-1.5"><Box className="size-3.5" />{device?.label ?? "–"}</span>
                       <span>last seen {device?.last_seen ? new Date(device.last_seen).toLocaleString() : "never"}</span>
                     </div>
@@ -262,10 +263,10 @@ export default function App() {
                     </div>
                     <Tabs value={metric} onValueChange={setMetric}>
                       <TabsList>
-                        <TabsTrigger value="removal">Removal</TabsTrigger>
-                        <TabsTrigger value="dp">ΔP</TabsTrigger>
-                        <TabsTrigger value="after">Scatter</TabsTrigger>
-                        <TabsTrigger value="left">Liters left</TabsTrigger>
+                        <TabsTrigger value="removal"><Waves />Removal</TabsTrigger>
+                        <TabsTrigger value="dp"><Gauge />ΔP</TabsTrigger>
+                        <TabsTrigger value="after"><Activity />Scatter</TabsTrigger>
+                        <TabsTrigger value="left"><Timer />Liters left</TabsTrigger>
                       </TabsList>
                     </Tabs>
                   </CardHeader>
@@ -273,7 +274,7 @@ export default function App() {
                     <Suspense fallback={<div className="grid h-full place-items-center text-xs text-muted-foreground">Loading 3D…</div>}>
                       <Chart3D series={series} cfg={cfg} dark={dark} onSelect={setCid} autoRotate={spin} />
                     </Suspense>
-                    <div className="absolute bottom-3 left-4 flex items-center gap-3 rounded-md border bg-background/70 px-2.5 py-1.5 text-[11px] text-muted-foreground backdrop-blur">
+                    <div className="absolute bottom-3 left-4 flex items-center gap-3 rounded-md border bg-background/90 px-3 py-1.5 text-[12.5px] text-muted-foreground">
                       <Move3d className="size-3.5" /><span>drag to orbit · scroll to zoom</span>
                       <span className="h-3 w-px bg-border" />
                       <label className="flex cursor-pointer items-center gap-2">Auto-rotate <Switch checked={spin} onCheckedChange={setSpin} /></label>
@@ -314,7 +315,7 @@ export default function App() {
 
         {!cart && m.detail && <div className="py-24 text-center text-sm text-muted-foreground">This household has no cartridges yet.</div>}
 
-        <p className="mt-8 max-w-3xl text-xs leading-relaxed text-muted-foreground">
+        <p className="mt-8 max-w-3xl text-[13px] leading-relaxed text-muted-foreground">
           Status labels use display rules (85% removal line, 50 L warning), not the model. Liters left comes from the calibrated
           ensemble trained on past cartridges. Data refreshes every 10 seconds.
         </p>
@@ -352,11 +353,22 @@ function Spark({ points, active }: { points: number[]; active: boolean }) {
     stroke={active ? "var(--primary)" : "currentColor"} strokeOpacity={active ? 1 : 0.5} strokeLinejoin="round" strokeLinecap="round" /></svg>;
 }
 
+function RollBadge({ tone, label }: { tone: "ok" | "warn" | "bad" | "neutral"; label: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const el = ref.current; if (!el || reduced()) return;
+    const { chars } = splitText(el, { chars: { wrap: "clip" } });
+    const a = animate(chars, { y: ["110%", "0%"], duration: 600, delay: aStagger(22), ease: "outExpo" });
+    return () => { a.revert(); };
+  }, [label]);
+  return <Badge tone={tone}><span key={label} ref={ref}>{label}</span></Badge>;
+}
+
 function Stat({ icon, label, value, tip, tone }: { icon: React.ReactNode; label: string; value: React.ReactNode; tip?: string; tone?: "bad" }) {
   const body = (
-    <div className="bg-card px-3.5 py-3">
-      <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-muted-foreground [&_svg]:size-3.5">{icon}{label}</div>
-      <div className={cn("num mt-1 text-xl font-semibold", tone === "bad" && "text-bad")}>{value}</div>
+    <div className="bg-card px-4 py-3.5">
+      <div className="flex items-center gap-1.5 text-[13px] text-muted-foreground [&_svg]:size-4">{icon}{label}</div>
+      <div className={cn("num mt-1 text-2xl font-semibold", tone === "bad" && "text-bad")}>{value}</div>
     </div>
   );
   if (!tip) return body;
@@ -364,7 +376,7 @@ function Stat({ icon, label, value, tip, tone }: { icon: React.ReactNode; label:
 }
 
 function RangeBar({ lo, hi, mid, max, status }: { lo?: number | null; hi?: number | null; mid?: number | null; max: number; status: string }) {
-  if (lo == null || hi == null || mid == null) return <div className="mt-3 text-xs text-muted-foreground">
+  if (lo == null || hi == null || mid == null) return <div className="mt-3 text-[13px] text-muted-foreground">
     {status === "active" ? "No prediction yet. The model runner has not scored this cartridge." : "This cartridge is finished, so the model no longer predicts it."}</div>;
   const pct = (v: number) => `${Math.max(0, Math.min(100, (v / max) * 100))}%`;
   return (
@@ -374,7 +386,7 @@ function RangeBar({ lo, hi, mid, max, status }: { lo?: number | null; hi?: numbe
           animate={{ left: pct(lo), right: `calc(100% - ${pct(hi)})` }} transition={{ duration: 1, ease }} />
         <motion.div className="absolute -top-1 h-4 w-0.5 bg-primary" initial={{ left: "0%" }} animate={{ left: pct(mid) }} transition={{ duration: 1, ease }} />
       </div>
-      <div className="num mt-1.5 flex justify-between text-[11px] text-muted-foreground">
+      <div className="num mt-2 flex justify-between text-[12.5px] text-muted-foreground">
         <span>0</span><span>likely {fmt(lo)}–{fmt(hi)} L</span><span>{fmt(max)}</span>
       </div>
     </div>
@@ -391,11 +403,11 @@ function Timeline({ events }: { events: { ts: string; type: string; detail: stri
         return (
           <motion.li key={i} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.03 }} className="relative pb-3.5 pl-5 last:pb-0">
             <span className="absolute top-1.5 -left-[4.5px] size-2" style={{ background: tone[e.type] ?? "var(--muted-foreground)" }} />
-            <div className="flex flex-wrap items-baseline gap-x-3 text-sm">
+            <div className="flex flex-wrap items-baseline gap-x-3 text-[14.5px]">
               <span className="font-medium capitalize">{e.type.replace("_", " ")}</span>
-              <span className="num text-xs text-muted-foreground">{new Date(e.ts).toLocaleString()}</span>
+              <span className="num text-[13px] text-muted-foreground">{new Date(e.ts).toLocaleString()}</span>
             </div>
-            {det && <div className="num mt-0.5 text-xs text-muted-foreground">{det}</div>}
+            {det && <div className="num mt-0.5 text-[13px] text-muted-foreground">{det}</div>}
           </motion.li>
         );
       })}

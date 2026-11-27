@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 
 // Square-cornered status tag with a small square marker: deliberately not a pill.
 const badgeVariants = cva(
-  "inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider whitespace-nowrap",
+  "inline-flex items-center gap-1.5 rounded-sm border px-2 py-1 text-[13px] font-semibold whitespace-nowrap",
   {
     variants: {
       tone: {
@@ -19,7 +19,7 @@ const badgeVariants = cva(
 );
 function Badge({ className, tone, children, ...props }: React.ComponentProps<"span"> & VariantProps<typeof badgeVariants>) {
   return <span className={cn(badgeVariants({ tone }), className)} {...props}>
-    <span className="size-1.5 bg-current" />{children}
+    <span className="size-2 bg-current" />{children}
   </span>;
 }
 export { Badge };

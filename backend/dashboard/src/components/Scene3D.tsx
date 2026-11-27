@@ -16,9 +16,9 @@ const W = 10, H = 3.2, GAP = 1.15;
 function palette(dark: boolean) {
   return dark
     ? { dark: true, good: new THREE.Color("#2dd4bf"), mid: new THREE.Color("#fbbf24"), bad: new THREE.Color("#fb7185"),
-        dim: new THREE.Color("#64748b"), cell: "#1e293b", section: "#334155", text: "#94a3b8", thr: "#fb7185" }
+        dim: new THREE.Color("#71717a"), cell: "#262626", section: "#3f3f46", text: "#d4d4d8", thr: "#fb7185" }
     : { dark: false, good: new THREE.Color("#0891b2"), mid: new THREE.Color("#d97706"), bad: new THREE.Color("#e11d48"),
-        dim: new THREE.Color("#94a3b8"), cell: "#e2e8f0", section: "#cbd5e1", text: "#64748b", thr: "#e11d48" };
+        dim: new THREE.Color("#a1a1aa"), cell: "#e5e5e5", section: "#d4d4d4", text: "#3f3f46", thr: "#e11d48" };
 }
 
 function colorAt(g: number, p: ReturnType<typeof palette>) {
@@ -120,7 +120,7 @@ function Scene({ series, cfg, dark, onSelect }: { series: Series3D[]; cfg: Metri
     const dir = camera.position.clone().sub(new THREE.Vector3(0, 1.1, 0)).normalize();
     camera.position.copy(dir.multiplyScalar(dist).add(new THREE.Vector3(0, 1.1, 0)));
   }, [n, camera]);
-  const lab = "pointer-events-none select-none whitespace-nowrap text-[10px] font-mono";
+  const lab = "pointer-events-none select-none whitespace-nowrap text-[12px] font-mono font-medium";
 
   return (
     <>
@@ -171,7 +171,7 @@ function Scene({ series, cfg, dark, onSelect }: { series: Series3D[]; cfg: Metri
 
       {hover && (
         <Html position={hover.pos} style={{ transform: "translate(-50%, calc(-100% - 12px))", pointerEvents: "none" }}>
-          <div className="rounded-md border bg-popover/95 px-2.5 py-1.5 text-xs shadow-lg backdrop-blur whitespace-nowrap">
+          <div className="rounded-md border bg-popover px-2.5 py-1.5 text-[13px] shadow-lg whitespace-nowrap">
             <div className="text-muted-foreground">{hover.label} · <span className="num">{hover.x.toFixed(0)} L</span></div>
             <div className="num font-semibold text-foreground">{cfg.yFmt(hover.y)}</div>
           </div>
