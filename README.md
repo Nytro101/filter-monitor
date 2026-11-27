@@ -16,3 +16,5 @@ Cloudflare, never in this repository.
 ## Data honesty
 Everything in the demo households is simulated (v0 simulator) and is labeled as such in the database and on the
 dashboard. `models/data_real` is a public air-filter clogging dataset used only to test the methods.
+
+Live site: https://filter-monitor-api.filtermon-sefh.workers.dev/
