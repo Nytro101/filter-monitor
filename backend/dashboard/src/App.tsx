@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Activity, AlertTriangle, Box, Gauge, KeyRound, Moon, Sun, Timer, Waves } from "lucide-react";
+import { Activity, AlertTriangle, Box, Gauge, House, KeyRound, Moon, Move3d, Sun, Timer, Waves } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -9,6 +9,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { AnimatedNumber } from "@/components/AnimatedNumber";
+import { Spotlight } from "@/components/Spotlight";
+import { Switch } from "@/components/ui/switch";
+import { Kbd } from "@/components/ui/kbd";
+import { useDrawChart, useIntro, useScrollReveal } from "@/lib/anim";
+import { animate, svg } from "animejs";
 import type { MetricCfg, Series3D } from "@/components/Scene3D";
 const Chart3D = lazy(() => import("@/components/Scene3D").then((m) => ({ default: m.Chart3D })));
 import { MetricArea, PredictionChart } from "@/components/Charts";
@@ -31,7 +36,14 @@ function useTheme() {
 }
 
 function ThemeToggle({ dark, toggle }: { dark: boolean; toggle: () => void }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === "t" && !(e.target instanceof HTMLInputElement) && !e.metaKey && !e.ctrlKey) toggle();
+    };
+    addEventListener("keydown", k); return () => removeEventListener("keydown", k);
+  }, [toggle]);
   return (
+    <Tooltip><TooltipTrigger asChild>
     <Button variant="outline" size="icon" onClick={toggle} aria-label="Switch light or dark mode" className="relative overflow-hidden">
       <AnimatePresence mode="wait" initial={false}>
         <motion.span key={dark ? "m" : "s"} initial={{ y: -18, opacity: 0, rotate: -60 }} animate={{ y: 0, opacity: 1, rotate: 0 }}
@@ -40,6 +52,7 @@ function ThemeToggle({ dark, toggle }: { dark: boolean; toggle: () => void }) {
         </motion.span>
       </AnimatePresence>
     </Button>
+    </TooltipTrigger><TooltipContent className="flex items-center gap-2">Light / dark <Kbd>T</Kbd></TooltipContent></Tooltip>
   );
 }
 
@@ -47,10 +60,10 @@ function Logo() {
   return (
     <div className="flex items-center gap-2.5">
       <div className="grid size-8 place-items-center rounded-md border bg-card">
-        <svg viewBox="0 0 24 24" className="size-5"><path d="M3 17 L8 9 L12 13 L16 6 L21 10" fill="none" stroke="var(--primary)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        <svg data-anim="logo" viewBox="0 0 24 24" className="size-5"><path d="M3 17 L8 9 L12 13 L16 6 L21 10" fill="none" stroke="var(--primary)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
       </div>
       <div className="leading-tight">
-        <div className="text-sm font-semibold tracking-tight">FM-1 Filter Monitor</div>
+        <div data-anim="title" className="text-sm font-semibold tracking-tight">FM-1 Filter Monitor</div>
         <div className="text-[11px] text-muted-foreground">filter end-of-life, measured</div>
       </div>
     </div>
@@ -126,34 +139,45 @@ export default function App() {
       : (per[c.id] ?? []).filter((p) => p[metric as keyof Point] != null).map((p) => ({ x: p.liters, y: p[metric as keyof Point] as number })),
   }));
 
+  const headerRef = useRef<HTMLElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const [spin, setSpin] = useState(true);
+  useIntro(headerRef);
+  useScrollReveal(mainRef, cart?.id);
+
   const unlock = async (e: React.FormEvent) => { e.preventDefault(); if (!code.trim()) return; setAccessCode(code); setCode(""); await m.reload(); };
 
   return (
     <TooltipProvider delayDuration={150}>
-      <header className="sticky top-0 z-40 border-b bg-background/70 backdrop-blur-xl">
+      <header ref={headerRef} className="sticky top-0 z-40 border-b bg-background/70 backdrop-blur-xl">
         <div className="mx-auto flex max-w-[1320px] flex-wrap items-center gap-3 px-5 py-3">
           <Logo />
           <div className="mx-2 hidden h-6 w-px bg-border sm:block" />
+          <div data-anim="ctl" className="relative">
+          <House className="pointer-events-none absolute top-1/2 left-2.5 z-10 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Select value={m.hid ?? undefined} onValueChange={(v) => m.setHid(v)}>
-            <SelectTrigger className="w-[230px]"><SelectValue placeholder="Household" /></SelectTrigger>
+            <SelectTrigger className="w-[240px] pl-8"><SelectValue placeholder="Household" /></SelectTrigger>
             <SelectContent>
-              {m.households.map((h) => <SelectItem key={h.id} value={h.id}>{h.name}{h.is_demo ? "  · demo" : ""}</SelectItem>)}
+              {m.households.map((h) => <SelectItem key={h.id} value={h.id}>
+                <span className="flex items-center gap-2">{h.name}{h.is_demo ? <span className="rounded-[3px] border px-1 font-mono text-[10px] text-muted-foreground">DEMO</span> : null}</span>
+              </SelectItem>)}
             </SelectContent>
           </Select>
+          </div>
           <div className="flex-1" />
-          <form onSubmit={unlock} className="flex items-center gap-1.5">
+          <form data-anim="ctl" onSubmit={unlock} className="flex -space-x-px">
             <div className="relative">
               <KeyRound className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Access code" className="w-36 pl-8" autoComplete="off" />
+              <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Access code" className="w-40 rounded-r-none pl-8 focus-visible:z-10" autoComplete="off" />
             </div>
-            <Button variant="outline" type="submit">Unlock</Button>
+            <Button variant="outline" type="submit" className="rounded-l-none focus-visible:z-10">Unlock</Button>
           </form>
-          <LiveDot live={m.live} updatedAt={m.updatedAt} />
-          <ThemeToggle dark={dark} toggle={toggle} />
+          <div data-anim="ctl"><LiveDot live={m.live} updatedAt={m.updatedAt} /></div>
+          <div data-anim="ctl"><ThemeToggle dark={dark} toggle={toggle} /></div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1320px] px-5 pt-5 pb-16">
+      <main ref={mainRef} className="mx-auto max-w-[1320px] px-5 pt-5 pb-16">
         {m.error && !m.detail && (
           <Card className="mb-5 border-bad/40"><CardContent className="pt-4 text-sm">Could not reach the API ({m.error}).</CardContent></Card>
         )}
@@ -170,6 +194,7 @@ export default function App() {
                 <span className="size-1.5" style={{ background: `var(--${st.tone === "neutral" ? "muted-foreground" : st.tone})` }} />
                 <span className="font-medium">Cartridge {i + 1}</span>
                 <span className="text-xs opacity-70">{st.label}</span>
+                <Spark points={(per[c.id] ?? []).map((p) => p.removal).filter((v): v is number => v != null)} active={sel} />
                 {sel && <motion.span layoutId="rail" className="absolute inset-x-0 -bottom-px h-0.5 bg-primary" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
               </button>
             );
@@ -191,7 +216,7 @@ export default function App() {
             {/* hero: status + 3D */}
             <div className="grid gap-5 lg:grid-cols-12">
               <motion.div key={cart.id} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease }} className="lg:col-span-4">
-                <Card className="h-full">
+                <Spotlight className="h-full"><Card className="h-full">
                   <CardHeader>
                     <div>
                       <CardDescription className="uppercase tracking-wider">Status</CardDescription>
@@ -225,15 +250,15 @@ export default function App() {
                       <span>last seen {device?.last_seen ? new Date(device.last_seen).toLocaleString() : "never"}</span>
                     </div>
                   </CardContent>
-                </Card>
+                </Card></Spotlight>
               </motion.div>
 
               <motion.div variants={rise} className="lg:col-span-8">
-                <Card className="h-full overflow-hidden">
+                <Spotlight className="h-full"><Card className="h-full overflow-hidden">
                   <CardHeader>
                     <div>
                       <CardTitle>{cfg.title} · every cartridge in 3D</CardTitle>
-                      <CardDescription>{cfg.desc} Drag to orbit, scroll to zoom, click a ribbon to open it.</CardDescription>
+                      <CardDescription>{cfg.desc} Click a ribbon to open that cartridge.</CardDescription>
                     </div>
                     <Tabs value={metric} onValueChange={setMetric}>
                       <TabsList>
@@ -246,32 +271,37 @@ export default function App() {
                   </CardHeader>
                   <div className="relative h-[430px] grid-bg">
                     <Suspense fallback={<div className="grid h-full place-items-center text-xs text-muted-foreground">Loading 3D…</div>}>
-                      <Chart3D series={series} cfg={cfg} dark={dark} onSelect={setCid} />
+                      <Chart3D series={series} cfg={cfg} dark={dark} onSelect={setCid} autoRotate={spin} />
                     </Suspense>
+                    <div className="absolute bottom-3 left-4 flex items-center gap-3 rounded-md border bg-background/70 px-2.5 py-1.5 text-[11px] text-muted-foreground backdrop-blur">
+                      <Move3d className="size-3.5" /><span>drag to orbit · scroll to zoom</span>
+                      <span className="h-3 w-px bg-border" />
+                      <label className="flex cursor-pointer items-center gap-2">Auto-rotate <Switch checked={spin} onCheckedChange={setSpin} /></label>
+                    </div>
                   </div>
-                </Card>
+                </Card></Spotlight>
               </motion.div>
             </div>
 
             {/* precise 2D charts */}
             <div className="grid gap-5 md:grid-cols-2">
-              <ChartCard title="Particle removal" desc="Falling toward the dashed line means breakthrough.">
+              <ChartCard draw={`rem-${cart.id}-${P.length}`} title="Particle removal" desc="Falling toward the dashed line means breakthrough.">
                 <MetricArea id="rem" data={P.filter((p) => p.removal != null)} dataKey="removal" color="var(--chart-1)" pct
                   threshold={{ y: REMOVAL_LINE, label: "85% line" }} alerts={alerts} yDomain={[(min: number) => Math.max(0, Math.floor(min * 10) / 10), 1]} />
               </ChartCard>
-              <ChartCard title="Liters left (model prediction)" desc="Shaded band is the calibrated likely range. It should tighten with age.">
+              <ChartCard draw={`pred-${cart.id}-${d.preds.length}`} title="Liters left (model prediction)" desc="Shaded band is the calibrated likely range. It should tighten with age.">
                 <PredictionChart data={d.preds.filter((p) => p.liters_left != null).map((p) => ({
                   liters: p.liters_used, left: p.liters_left, band: p.band_lo != null && p.band_hi != null ? [p.band_lo, p.band_hi] : null }))} />
               </ChartCard>
-              <ChartCard title="Pressure drop across filter" desc="Inlet minus outlet pressure. A rising drop means clogging.">
+              <ChartCard draw={`dp-${cart.id}-${P.length}`} title="Pressure drop across filter" desc="Inlet minus outlet pressure. A rising drop means clogging.">
                 <MetricArea id="dp" data={P.filter((p) => p.dp != null)} dataKey="dp" color="var(--chart-2)" digits={1} />
               </ChartCard>
-              <ChartCard title="Scatter after the filter" desc="Raw IR scatter downstream. Rising means more particles getting through.">
+              <ChartCard draw={`aft-${cart.id}-${P.length}`} title="Scatter after the filter" desc="Raw IR scatter downstream. Rising means more particles getting through.">
                 <MetricArea id="aft" data={P.filter((p) => p.after != null)} dataKey="after" color="var(--chart-3)" alerts={alerts} />
               </ChartCard>
             </div>
 
-            <motion.div variants={rise}>
+            <motion.div data-reveal>
               <Card>
                 <CardHeader><div><CardTitle>Events</CardTitle><CardDescription>Change-detector alerts, installs, caused failures and notes</CardDescription></div></CardHeader>
                 <CardContent className="mt-3">
@@ -294,15 +324,32 @@ export default function App() {
 }
 
 // ------------------------------------------------------------------ pieces
-function ChartCard({ title, desc, children }: { title: string; desc: string; children: React.ReactNode }) {
+function ChartCard({ title, desc, draw, children }: { title: string; desc: string; draw: string; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useDrawChart(ref, draw);
   return (
-    <motion.div variants={rise}>
-      <Card>
+    <div data-reveal ref={ref}>
+      <Spotlight><Card>
         <CardHeader><div><CardTitle>{title}</CardTitle><CardDescription>{desc}</CardDescription></div></CardHeader>
         <CardContent className="mt-2">{children}</CardContent>
-      </Card>
-    </motion.div>
+      </Card></Spotlight>
+    </div>
   );
+}
+
+function Spark({ points, active }: { points: number[]; active: boolean }) {
+  const ref = useRef<SVGPathElement>(null);
+  const pts = points.length > 60 ? points.filter((_, i) => i % Math.ceil(points.length / 60) === 0) : points;
+  const lo = Math.min(...pts, 0.8), hi = Math.max(...pts, 1);
+  const dpath = pts.map((v, i) => `${i ? "L" : "M"}${(i / Math.max(1, pts.length - 1)) * 40},${14 - ((v - lo) / (hi - lo || 1)) * 12}`).join(" ");
+  useEffect(() => {
+    if (!ref.current || pts.length < 2) return;
+    const a = animate(svg.createDrawable(ref.current), { draw: ["0 0", "0 1"], duration: 900, ease: "inOutQuad" });
+    return () => { a.revert(); };
+  }, [dpath]);
+  if (pts.length < 2) return null;
+  return <svg viewBox="0 0 40 16" className="h-3.5 w-10"><path ref={ref} d={dpath} fill="none" strokeWidth={1.4}
+    stroke={active ? "var(--primary)" : "currentColor"} strokeOpacity={active ? 1 : 0.5} strokeLinejoin="round" strokeLinecap="round" /></svg>;
 }
 
 function Stat({ icon, label, value, tip, tone }: { icon: React.ReactNode; label: string; value: React.ReactNode; tip?: string; tone?: "bad" }) {

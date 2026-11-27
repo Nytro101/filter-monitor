@@ -53,7 +53,7 @@ export function MetricArea({ data, dataKey, color, id, pct, unit, digits, thresh
         {alerts.map((x) => <ReferenceLine key={x} x={x} stroke="var(--warn)" strokeDasharray="2 3"
           label={{ value: "alert", position: "insideTopLeft", fill: "var(--warn)", fontSize: 10 }} />)}
         <Area type="monotone" dataKey={dataKey} stroke={color} strokeWidth={2} fill={`url(#${id})`} filter={`url(#${id}-glow)`}
-          isAnimationActive animationDuration={900} dot={false} activeDot={{ r: 4, strokeWidth: 0, fill: color }} connectNulls />
+          isAnimationActive={false} dot={false} activeDot={{ r: 4, strokeWidth: 0, fill: color }} connectNulls />
       </AreaChart>
     </ResponsiveContainer>
   );
@@ -71,9 +71,9 @@ export function PredictionChart({ data: raw }: { data: { liters: number; left: n
         <XAxis dataKey="liters" type="number" domain={one ? [(d: number) => Math.max(0, d - 10), (d: number) => d + 10] : ["dataMin", "dataMax"]} {...axis} tickFormatter={(v) => fmt(v)} />
         <YAxis {...axis} width={44} domain={[0, "auto"]} />
         <Tooltip content={<Tip unit=" L" digits={0} />} cursor={{ stroke: "var(--muted-foreground)", strokeDasharray: "3 3" }} />
-        {!one && <Area type="monotone" dataKey="band" stroke="none" fill="url(#pred)" isAnimationActive animationDuration={900} />}
+        {!one && <Area type="monotone" dataKey="band" stroke="none" fill="url(#pred)" isAnimationActive={false} />}
         <Line type="monotone" dataKey="left" stroke="var(--chart-4)" strokeWidth={2} filter="url(#pred-glow)"
-          dot={one ? { r: 5, fill: "var(--chart-4)", strokeWidth: 0 } : false} activeDot={{ r: 4, strokeWidth: 0 }} isAnimationActive animationDuration={900}>
+          dot={one ? { r: 5, fill: "var(--chart-4)", strokeWidth: 0 } : false} activeDot={{ r: 4, strokeWidth: 0 }} isAnimationActive={false}>
           {one && <ErrorBar dataKey="err" width={14} strokeWidth={2} stroke="var(--chart-4)" direction="y" />}
         </Line>
       </ComposedChart>

@@ -181,7 +181,7 @@ function Scene({ series, cfg, dark, onSelect }: { series: Series3D[]; cfg: Metri
   );
 }
 
-export function Chart3D({ series, cfg, dark, onSelect }: { series: Series3D[]; cfg: MetricCfg; dark: boolean; onSelect: (id: string) => void }) {
+export function Chart3D({ series, cfg, dark, onSelect, autoRotate = true }: { series: Series3D[]; cfg: MetricCfg; dark: boolean; onSelect: (id: string) => void; autoRotate?: boolean }) {
   const [interacting, setInteracting] = useState(false);
   return (
     <Canvas dpr={[1, 2]} camera={{ position: [10.5, 6.2, 11.5], fov: 34 }} gl={{ antialias: true, alpha: true }}
@@ -189,7 +189,7 @@ export function Chart3D({ series, cfg, dark, onSelect }: { series: Series3D[]; c
       <Scene series={series} cfg={cfg} dark={dark} onSelect={onSelect} />
       <OrbitControls makeDefault enableDamping dampingFactor={0.08} enablePan={false}
         minDistance={7} maxDistance={22} minPolarAngle={0.25} maxPolarAngle={Math.PI / 2.08}
-        target={[0, 1.1, 0]} autoRotate={!interacting} autoRotateSpeed={0.35}
+        target={[0, 1.1, 0]} autoRotate={autoRotate && !interacting} autoRotateSpeed={0.35}
         onStart={() => setInteracting(true)} />
     </Canvas>
   );

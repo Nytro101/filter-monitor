@@ -123,3 +123,22 @@
   background-size: 28px 28px;
 }
 .recharts-wrapper *:focus { outline: none; }
+
+/* cursor spotlight: a soft glow on the surface and a brighter rim, following the pointer */
+:root { --glow-strong: oklch(0.6 0.13 215 / 0.35); }
+.dark { --glow-strong: oklch(0.8 0.13 205 / 0.35); }
+.spotlight::before, .spotlight::after {
+  content: ""; position: absolute; inset: 0; border-radius: var(--radius-lg); pointer-events: none;
+  opacity: 0; transition: opacity .35s ease; z-index: 1;
+}
+.spotlight::before {
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), var(--glow), transparent 45%);
+}
+.spotlight::after {
+  padding: 1px;
+  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), var(--glow-strong), transparent 60%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.spotlight:hover::before, .spotlight:hover::after { opacity: 1; }
+[data-reveal] { will-change: transform, opacity; }
