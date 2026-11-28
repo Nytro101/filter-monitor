@@ -1,0 +1,60 @@
+/* ---------------- classifier code (Pi Zero) ---------------- */
+const CODE_MP = `# mp.py  - Stage 2 classifier (Raspberry Pi Zero 2 W)
+# Photos per sample, fixed camera settings:
+#   dark  pol (white, crossed polarizers)  uv0 blue0 (before stain)  uv1 blue1 (after stain)
+# extract: python3 mp.py extract LABEL dark pol uv0 blue0 uv1 blue1 >> reference.csv
+# train:   python3 mp.py train reference.csv
+# count:   python3 mp.py count dark pol uv0 blue0 uv1 blue1
+import sys, csv, cv2, joblib, numpy as np
+
+UM_PER_PX = 4.0    # measure once with a ruler slide
+MIN_UM    = 100    # smallest particle you claim
+THRESH    = 40     # set once from blank membranes, then never change it
+PLASTICS  = ('PE', 'PET', 'PVC', 'PP', 'PS')
+
+def load(p, dark):
+    return np.clip(cv2.imread(p).astype(np.float32) - dark, 0, 255)
+
+def particles(dark_p, pol_p, uv0_p, bl0_p, uv1_p, bl1_p):
+    dark = cv2.imread(dark_p).astype(np.float32)
+    pol = load(pol_p, dark)
+    uv0, bl0, uv1, bl1 = (load(p, dark) for p in (uv0_p, bl0_p, uv1_p, bl1_p))
+    new = np.maximum(uv1 - uv0, bl1 - bl0)            # only what this sample added
+    gray = cv2.cvtColor(np.clip(new, 0, 255).astype(np.uint8), cv2.COLOR_BGR2GRAY)
+    _, mask = cv2.threshold(gray, THRESH, 255, cv2.THRESH_BINARY)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(mask)
+    for i in range(1, n):
+        x, y, w, h, area = st[i]
+        d_um = 2 * np.sqrt(area / np.pi) * UM_PER_PX
+        if d_um < MIN_UM:
+            continue
+        m = lab == i
+        ub, ug, ur = uv1[m].mean(0)
+        bb, bg, br = bl1[m].mean(0)
+        yield [ub, ug, ur, bb, bg, br,
+               ur / (ug + 1), br / (bg + 1),         # color ratios under each light
+               pol[m].mean(),                         # brightness between crossed polarizers
+               d_um, max(w, h) / max(1, min(w, h))]   # size, elongation (fibers)
+
+mode = sys.argv[1]
+if mode == 'extract':
+    out = csv.writer(sys.stdout)
+    for f in particles(*sys.argv[3:9]):
+        out.writerow(f + [sys.argv[2]])
+elif mode == 'train':
+    from sklearn.tree import DecisionTreeClassifier
+    from sklearn.model_selection import cross_val_score
+    rows = list(csv.reader(open(sys.argv[2])))
+    X = [[float(v) for v in r[:-1]] for r in rows]
+    y = ['plastic' if r[-1] in PLASTICS else 'natural' for r in rows]
+    tree = DecisionTreeClassifier(max_depth=4, random_state=0)
+    print('5-fold accuracy:', cross_val_score(tree, X, y, cv=5).mean().round(3))
+    joblib.dump(tree.fit(X, y), 'plastic_tree.joblib')
+elif mode == 'count':
+    tree = joblib.load('plastic_tree.joblib')
+    F = list(particles(*sys.argv[2:8]))
+    lab = tree.predict(F) if F else []
+    p = sum(l == 'plastic' for l in lab)
+    print(f'particles={len(F)} plastic={p} natural={len(F) - p}')`;
+CODES.mp = CODE_MP;
+
