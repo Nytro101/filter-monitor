@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Activity, AlertTriangle, ArrowUpRight, Box, BrainCircuit, Database, Gauge, House, KeyRound, Moon, Move3d, Radio, Sun, Timer, Waves } from "lucide-react";
+import { Activity, AlertTriangle, ArrowUpRight, BookOpen, Box, BrainCircuit, Database, Gauge, House, KeyRound, Moon, Move3d, Radio, Sun, Timer, Waves } from "lucide-react";
 import { ModelsPage } from "@/Models";
 import { DataHub } from "@/DataHub";
+import { DocsPage } from "@/Docs";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -141,7 +142,7 @@ export default function App() {
       : (per[c.id] ?? []).filter((p) => p[metric as keyof Point] != null).map((p) => ({ x: p.liters, y: p[metric as keyof Point] as number })),
   }));
 
-  const viewOf = () => (location.hash === "#models" ? "models" : location.hash === "#hub" ? "hub" : "live") as "live" | "models" | "hub";
+  const viewOf = () => (location.hash === "#models" ? "models" : location.hash === "#hub" ? "hub" : location.hash === "#docs" ? "docs" : "live") as "live" | "models" | "hub" | "docs";
   const [view, setView] = useState(viewOf);
   useEffect(() => {
     const on = () => setView(viewOf());
@@ -162,7 +163,7 @@ export default function App() {
           <Logo />
           <div className="mx-2 hidden h-6 w-px bg-border sm:block" />
           <nav data-anim="ctl" className="flex items-center rounded-md border bg-muted/60 p-0.5 text-[13.5px]" aria-label="Pages">
-            {([["live", "Live data", Radio], ["models", "Models", BrainCircuit], ["hub", "Data hub", Database]] as const).map(([k, label, I]) => (
+            {([["live", "Live data", Radio], ["models", "Models", BrainCircuit], ["hub", "Data hub", Database], ["docs", "Docs", BookOpen]] as const).map(([k, label, I]) => (
               <a key={k} href={`#${k}`} aria-current={view === k ? "page" : undefined}
                 className={cn("relative flex h-8 items-center gap-1.5 rounded-[4px] px-3 font-medium transition-colors",
                   view === k ? "text-foreground" : "text-muted-foreground hover:text-foreground")}>
@@ -197,7 +198,7 @@ export default function App() {
       </header>
 
       <main ref={mainRef} className="mx-auto max-w-[1320px] px-5 pt-5 pb-16">
-        {view === "models" ? <ModelsPage /> : view === "hub" ? <DataHub /> : <>
+        {view === "models" ? <ModelsPage /> : view === "hub" ? <DataHub /> : view === "docs" ? <DocsPage /> : <>
         {m.error && !m.detail && (
           <Card className="mb-5 border-bad/40"><CardContent className="pt-4 text-sm">Could not reach the API ({m.error}).</CardContent></Card>
         )}

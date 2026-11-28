@@ -181,7 +181,7 @@ function Big({ label, value, suffix, d, note, muted }: { label: string; value: n
     </div>
   );
 }
-function Section({ icon, title, desc, children }: { icon: React.ReactNode; title: string; desc: string; children: React.ReactNode }) {
+export function Section({ icon, title, desc, children }: { icon: React.ReactNode; title: string; desc: string; children: React.ReactNode }) {
   return (
     <section data-reveal>
       <Card>
@@ -410,7 +410,7 @@ function Diagnose({ t, imp }: { t: Table; imp: Table }) {
 }
 
 // ---------------------------------------------------------------- report
-function Report({ md }: { md: string }) {
+export function Report({ md, more = "Read the full report" }: { md: string; more?: string }) {
   const html = useMemo(() => marked.parse(md, { async: false }) as string, [md]);
   const [open, setOpen] = useState(false);
   return (
@@ -419,7 +419,7 @@ function Report({ md }: { md: string }) {
         <div dangerouslySetInnerHTML={{ __html: html }} />
         {!open && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-card to-transparent" />}
       </div>
-      <button onClick={() => setOpen((o) => !o)} className="mt-3 rounded-md border px-3 py-1.5 text-[13px] font-medium hover:bg-accent">{open ? "Show less" : "Read the full report"}</button>
+      <button onClick={() => setOpen((o) => !o)} className="mt-3 rounded-md border px-3 py-1.5 text-[13px] font-medium hover:bg-accent">{open ? "Show less" : more}</button>
     </div>
   );
 }

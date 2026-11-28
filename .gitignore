@@ -8,3 +8,5 @@ __pycache__/
 *.pyc
 .DS_Store
 backend/dashboard/public/models/
+backend/dashboard/public/guide/
+backend/dashboard/public/docs/

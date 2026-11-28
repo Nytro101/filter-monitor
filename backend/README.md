@@ -118,6 +118,9 @@ readings, predictions, alerts, the odd caused bypass, and a new cartridge when o
   The benchmark tables come from the database (newest upload of each); any table not uploaded yet falls back to `models/results`.
 - **Data hub** (`/#hub`, needs the admin key): add households, devices and cartridges; finish a cartridge with the liters it
   failed at; log a bench reading by hand; drag in a CSV of readings; log caused failures and notes; upload model result CSVs.
+- **Docs** (`/#docs`): the three system diagrams (architecture, data flow, firmware cycle; drawn from
+  `dashboard/src/lib/diagrams.ts`), the 3D twin roadmap, the simulator and prototype notes.
+- **3D build guide** (`/guide/`): the base optics build guide from `prototype/`, copied in at build time.
 - **3D twin** (`/twin/`).
 
 After a new benchmark run you can also upload the results from Terminal:

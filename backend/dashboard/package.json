@@ -5,8 +5,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -p . && vite build",
-    "prebuild": "node scripts/copy-models.mjs",
-    "predev": "node scripts/copy-models.mjs"
+    "prebuild": "node scripts/copy-models.mjs && node scripts/copy-docs.mjs",
+    "predev": "node scripts/copy-models.mjs && node scripts/copy-docs.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.0",

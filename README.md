@@ -9,7 +9,7 @@ particle breakthrough during filter aging instead of replacing filters on a time
 | `models/` | Liters-left prognosis, change detection and diagnosis models, benchmarks, figures and the model report |
 | `simulator/` | The v0 data simulator (`filter_sim.py`): fake but physically plausible cartridges, with hidden truth labels |
 | `prototype/` | The base optics 3D build guide, its source, and the parts-list scripts |
-| `docs/history/` | Older project notes (HANDOFF, Nov 2) |
+| `docs/` | 3D twin roadmap, `reference/` PDFs (Oct 28 dossier, Nov 5 analysis report), `history/` (HANDOFF, Nov 2). The master plan lives in the Claude project. |
 
 ## Deploying
 Pushing to `main` deploys the website automatically (Cloudflare Workers Builds: root directory `backend`,
