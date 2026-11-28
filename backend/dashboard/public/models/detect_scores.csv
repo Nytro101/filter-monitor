@@ -1,6 +1,0 @@
-detector,false_alarm_rate_healthy,detect_within_30L_bypass,detect_within_30L_oring,median_delay_L_bypass,median_delay_L_oring
-BOCPD,0.05,1.0,0.8,15.348,9.539
-CUSUM,0.125,1.0,0.12,12.441,56.055
-EWMA,0.125,1.0,0.36,6.209,22.141
-Shewhart,0.05,1.0,0.4,6.113,8.138
-T2,0.025,1.0,0.16,6.113,21.468
