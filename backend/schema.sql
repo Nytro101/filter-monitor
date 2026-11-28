@@ -98,3 +98,15 @@ CREATE VIEW IF NOT EXISTS latest_predictions AS
   SELECT p.* FROM predictions p
   JOIN (SELECT cartridge_id, MAX(ts) AS ts FROM predictions GROUP BY cartridge_id) m
     ON m.cartridge_id = p.cartridge_id AND m.ts = p.ts;
+
+-- Model benchmark tables (one row per upload; rows is the CSV as a JSON array). The newest upload of each
+-- table is what the Models page shows. Uploaded from the Data Hub or by the model scripts.
+CREATE TABLE IF NOT EXISTS model_scores (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  tbl           TEXT NOT NULL CHECK (tbl IN ('liters_left_real','liters_left_sim','detect','diagnose','sensor_importance')),
+  run           TEXT NOT NULL,
+  note          TEXT,
+  rows          TEXT NOT NULL,
+  created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS model_scores_tbl ON model_scores (tbl, created_at);

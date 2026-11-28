@@ -31,6 +31,13 @@
  *   POST /api/admin/events                       list of events (for example server-side alarms)
  *   GET  /api/admin/cartridges.json              every cartridge with status and failure liters
  *   GET  /api/admin/readings.csv?since=ISO       all readings as CSV, for the model runner
+ *   GET  /api/admin/tree                         every household, device and cartridge (Data Hub)
+ *   POST /api/admin/readings                     readings typed or uploaded in the Data Hub (no device key)
+ *   DELETE /api/admin/events/:id                 remove a mistaken event
+ *   POST /api/admin/model-scores                 {table, run, note?, rows: [...]} a benchmark table
+ *   GET  /api/admin/model-scores                 list of uploads;  DELETE /api/admin/model-scores/:id
+ *   GET  /api/models/scores                      newest upload of each benchmark table (public)
+ *   GET  /api/models/scorecard                   predictions vs truth on finished cartridges (readable households)
  */
 
 export interface Env {
@@ -40,7 +47,7 @@ export interface Env {
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization, x-access-code, x-device-id, x-device-key",
   "Access-Control-Max-Age": "86400",
 };
@@ -219,14 +226,20 @@ async function ingest(env: Env, req: Request) {
   if (!dev || !sameHash(dev.key_hash, await sha256(key))) throw new HttpError(401, "bad device credentials");
 
   const b = await body(req);
-  const rows: any[] = Array.isArray(b) ? b : [b];
-  if (rows.length < 1 || rows.length > MAX_BATCH) throw new HttpError(400, `send 1 to ${MAX_BATCH} readings`);
   const mine = new Set((await env.DB.prepare("SELECT id FROM cartridges WHERE device_id = ?").bind(did)
     .all<{ id: string }>()).results.map((r) => r.id));
-  const clean = rows.map((r) => {
-    if (!mine.has(r.cartridge_id)) throw new HttpError(403, `cartridge ${r.cartridge_id} is not on this device`);
-    if (r.side !== "before" && r.side !== "after") throw new HttpError(400, "side must be before or after");
-    if (typeof r.liters !== "number" || !isIso(r.ts)) throw new HttpError(400, "each reading needs ts and liters");
+  const res = await insertReadings(env, Array.isArray(b) ? b : [b], mine, "is not on this device");
+  await env.DB.prepare("UPDATE devices SET last_seen = ? WHERE id = ?").bind(nowIso(), did).run();
+  return json({ ok: true, ...res });
+}
+
+/** Validates and stores readings in one statement. `allowed` limits which cartridges may be written. */
+async function insertReadings(env: Env, rows: any[], allowed: Set<string>, why: string) {
+  if (rows.length < 1 || rows.length > MAX_BATCH) throw new HttpError(400, `send 1 to ${MAX_BATCH} readings`);
+  const clean = rows.map((r, i) => {
+    if (!allowed.has(r.cartridge_id)) throw new HttpError(403, `row ${i + 1}: cartridge ${r.cartridge_id} ${why}`);
+    if (r.side !== "before" && r.side !== "after") throw new HttpError(400, `row ${i + 1}: side must be before or after`);
+    if (typeof r.liters !== "number" || !isIso(r.ts)) throw new HttpError(400, `row ${i + 1}: needs ts and liters`);
     const o: any = { cartridge_id: r.cartridge_id, ts: new Date(r.ts).toISOString(), side: r.side, liters: r.liters };
     for (const f of READING_FIELDS) o[f] = typeof r[f] === "number" ? r[f] : null;
     o.extra = JSON.stringify(r.extra && typeof r.extra === "object" ? r.extra : {});
@@ -242,8 +255,36 @@ async function ingest(env: Env, req: Request) {
            json_extract(value,'$.p2'), json_extract(value,'$.flow'), json_extract(value,'$.temp'),
            json_extract(value,'$.extra')
     FROM json_each(?)`).bind(JSON.stringify(clean)).run();
-  await env.DB.prepare("UPDATE devices SET last_seen = ? WHERE id = ?").bind(nowIso(), did).run();
-  return json({ ok: true, received: clean.length, inserted: res.meta.changes });
+  return { received: clean.length, inserted: res.meta.changes };
+}
+
+const SCORE_TABLES = ["liters_left_real", "liters_left_sim", "detect", "diagnose", "sensor_importance"];
+
+/** Newest upload of each model-score table, for the Models page (public: these are method benchmarks). */
+async function modelScores(env: Env) {
+  const r = await env.DB.prepare(`
+    SELECT m.id, m.tbl, m.run, m.note, m.rows, m.created_at FROM model_scores m
+    WHERE m.id = (SELECT id FROM model_scores x WHERE x.tbl = m.tbl ORDER BY x.created_at DESC, x.id DESC LIMIT 1)`).all<any>();
+  const latest = await env.DB.prepare("SELECT MAX(created_at) AS t FROM model_scores").first<{ t: string | null }>();
+  const tables: Record<string, unknown> = {};
+  for (const x of r.results) tables[x.tbl] = { id: x.id, run: x.run, note: x.note, created_at: x.created_at, rows: JSON.parse(x.rows) };
+  return json({ tables, updated: latest?.t ?? null, server_time: nowIso() });
+}
+
+/** How the liters-left predictions did on finished cartridges (readable households only). */
+async function liveScorecard(env: Env, req: Request) {
+  const ids = [...(await readableHouseholds(env, req))];
+  if (!ids.length) return json({ points: [], server_time: nowIso() });
+  const r = await env.DB.prepare(`
+    SELECT p.cartridge_id, p.model, p.liters_used, p.liters_left, p.band_lo, p.band_hi, p.ts,
+           c.failed_at_l, c.status, c.is_simulated, c.rated_l, h.name AS household
+    FROM predictions p JOIN cartridges c ON c.id = p.cartridge_id JOIN devices d ON d.id = c.device_id
+    JOIN households h ON h.id = d.household_id
+    WHERE c.failed_at_l IS NOT NULL AND p.liters_left IS NOT NULL
+      AND d.household_id IN (${ids.map(() => "?").join(",")})
+    ORDER BY p.cartridge_id, p.liters_used LIMIT 5000`).bind(...ids).all<any>();
+  const points = r.results.map((x) => ({ ...x, true_left: Math.max(0, x.failed_at_l - x.liters_used) }));
+  return json({ points, server_time: nowIso() });
 }
 
 // ------------------------------------------------------------------ admin
@@ -327,6 +368,49 @@ async function admin(env: Env, req: Request, parts: string[], url: URL) {
       FROM json_each(?)`).bind(JSON.stringify(rows)).run();
     return json({ ok: true, inserted: res.meta.changes });
   }
+  if (what === "tree" && m === "GET") {
+    const [h, d, c] = await env.DB.batch([
+      env.DB.prepare("SELECT id, name, is_demo, created_at FROM households ORDER BY is_demo, name"),
+      env.DB.prepare("SELECT id, household_id, label, firmware, last_seen FROM devices ORDER BY label"),
+      env.DB.prepare(`SELECT c.*, (SELECT MAX(liters) FROM readings r WHERE r.cartridge_id = c.id) AS liters_now,
+                        (SELECT COUNT(*) FROM readings r WHERE r.cartridge_id = c.id) AS n_readings
+                      FROM cartridges c ORDER BY installed_at`),
+    ]);
+    return json({ households: h.results, devices: d.results, cartridges: c.results });
+  }
+  if (what === "readings" && m === "POST") {
+    const b = await body(req);
+    const all = new Set((await env.DB.prepare("SELECT id FROM cartridges").all<{ id: string }>()).results.map((r) => r.id));
+    return json({ ok: true, ...(await insertReadings(env, Array.isArray(b) ? b : [b], all, "does not exist")) });
+  }
+  if (what === "events" && m === "DELETE" && id) {
+    const r = await env.DB.prepare("DELETE FROM events WHERE id = ?").bind(Number(id)).run();
+    if (!r.meta.changes) throw new HttpError(404, "no such event");
+    return json({ ok: true });
+  }
+  if (what === "model-scores" && m === "POST") {
+    const b = await body(req);
+    if (!SCORE_TABLES.includes(b.table)) throw new HttpError(400, `table must be one of ${SCORE_TABLES.join(", ")}`);
+    if (!Array.isArray(b.rows) || !b.rows.length || b.rows.length > 2000) throw new HttpError(400, "rows: 1 to 2000 objects");
+    const rows = JSON.stringify(b.rows);
+    if (rows.length > 900_000) throw new HttpError(400, "too large");
+    const r = await env.DB.prepare("INSERT INTO model_scores (tbl, run, note, rows) VALUES (?, ?, ?, ?)")
+      .bind(b.table, String(b.run || nowIso().slice(0, 10)), b.note ? String(b.note).slice(0, 500) : null, rows).run();
+    return json({ ok: true, id: r.meta.last_row_id });
+  }
+  if (what === "model-scores" && m === "GET") {
+    const r = await env.DB.prepare("SELECT id, tbl, run, note, created_at, json_array_length(rows) AS n FROM model_scores ORDER BY created_at DESC LIMIT 200").all();
+    return json(r.results);
+  }
+  if (what === "model-scores" && m === "DELETE" && id) {
+    const r = await env.DB.prepare("DELETE FROM model_scores WHERE id = ?").bind(Number(id)).run();
+    if (!r.meta.changes) throw new HttpError(404, "no such upload");
+    return json({ ok: true });
+  }
+  if (what === "check" && m === "GET") return json({ ok: true });
+  if (what === "cartridges" && m === "GET" && id && sub === "events") {
+    return json((await env.DB.prepare("SELECT * FROM events WHERE cartridge_id = ? ORDER BY ts").bind(id).all()).results);
+  }
   if (what === "cartridges.json" && m === "GET") {
     const rows = await env.DB.prepare(`
       SELECT c.id, c.device_id, d.household_id, c.model, c.rated_l, c.installed_at, c.removed_at, c.status,
@@ -363,6 +447,8 @@ export default {
       if (a === "health") return json({ ok: true, time: nowIso() });
       if (a === "ingest" && req.method === "POST") return await ingest(env, req);
       if (a === "admin") return await admin(env, req, p.slice(2), url);
+      if (a === "models" && req.method === "GET" && b === "scores") return await modelScores(env);
+      if (a === "models" && req.method === "GET" && b === "scorecard") return await liveScorecard(env, req);
       if (a === "households" && req.method === "GET") {
         if (!b) return await listHouseholds(env, req);
         if (!isId(b)) throw new HttpError(404, "not found");

@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Activity, AlertTriangle, ArrowUpRight, Box, BrainCircuit, Gauge, House, KeyRound, Moon, Move3d, Radio, Sun, Timer, Waves } from "lucide-react";
+import { Activity, AlertTriangle, ArrowUpRight, Box, BrainCircuit, Database, Gauge, House, KeyRound, Moon, Move3d, Radio, Sun, Timer, Waves } from "lucide-react";
 import { ModelsPage } from "@/Models";
+import { DataHub } from "@/DataHub";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -140,9 +141,10 @@ export default function App() {
       : (per[c.id] ?? []).filter((p) => p[metric as keyof Point] != null).map((p) => ({ x: p.liters, y: p[metric as keyof Point] as number })),
   }));
 
-  const [view, setView] = useState<"live" | "models">(() => (location.hash === "#models" ? "models" : "live"));
+  const viewOf = () => (location.hash === "#models" ? "models" : location.hash === "#hub" ? "hub" : "live") as "live" | "models" | "hub";
+  const [view, setView] = useState(viewOf);
   useEffect(() => {
-    const on = () => setView(location.hash === "#models" ? "models" : "live");
+    const on = () => setView(viewOf());
     addEventListener("hashchange", on); return () => removeEventListener("hashchange", on);
   }, []);
   const headerRef = useRef<HTMLElement>(null);
@@ -160,8 +162,8 @@ export default function App() {
           <Logo />
           <div className="mx-2 hidden h-6 w-px bg-border sm:block" />
           <nav data-anim="ctl" className="flex items-center rounded-md border bg-muted/60 p-0.5 text-[13.5px]" aria-label="Pages">
-            {([["live", "Live data", Radio], ["models", "Models", BrainCircuit]] as const).map(([k, label, I]) => (
-              <a key={k} href={k === "models" ? "#models" : "#live"} aria-current={view === k ? "page" : undefined}
+            {([["live", "Live data", Radio], ["models", "Models", BrainCircuit], ["hub", "Data hub", Database]] as const).map(([k, label, I]) => (
+              <a key={k} href={`#${k}`} aria-current={view === k ? "page" : undefined}
                 className={cn("relative flex h-8 items-center gap-1.5 rounded-[4px] px-3 font-medium transition-colors",
                   view === k ? "text-foreground" : "text-muted-foreground hover:text-foreground")}>
                 {view === k && <motion.span layoutId="nav" className="absolute inset-0 rounded-[4px] bg-background shadow-sm dark:bg-input/50" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
@@ -182,20 +184,20 @@ export default function App() {
           </Select>
           </div>}
           <div className="flex-1" />
-          <form data-anim="ctl" onSubmit={unlock} className="flex -space-x-px">
+          {view === "live" && <form data-anim="ctl" onSubmit={unlock} className="flex -space-x-px">
             <div className="relative">
               <KeyRound className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Access code" className="w-40 rounded-r-none pl-8 focus-visible:z-10" autoComplete="off" />
             </div>
             <Button variant="outline" type="submit" className="rounded-l-none focus-visible:z-10">Unlock</Button>
-          </form>
+          </form>}
           <div data-anim="ctl"><LiveDot live={m.live} updatedAt={m.updatedAt} /></div>
           <div data-anim="ctl"><ThemeToggle dark={dark} toggle={toggle} /></div>
         </div>
       </header>
 
       <main ref={mainRef} className="mx-auto max-w-[1320px] px-5 pt-5 pb-16">
-        {view === "models" ? <ModelsPage /> : <>
+        {view === "models" ? <ModelsPage /> : view === "hub" ? <DataHub /> : <>
         {m.error && !m.detail && (
           <Card className="mb-5 border-bad/40"><CardContent className="pt-4 text-sm">Could not reach the API ({m.error}).</CardContent></Card>
         )}

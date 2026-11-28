@@ -103,6 +103,17 @@ Commands (run inside this folder):
 | `npm run ship` | Builds the dashboard and deploys (use after editing files yourself) |
 | `npm run dev` then `npm run dash` | Local API on :8787, dashboard with live reload on :5173 |
 
+### Pages
+- **Live data** (`/#live`): households, cartridges, charts, 3D chart of every cartridge.
+- **Models** (`/#models`): model benchmark charts, a live scorecard of predictions vs what actually happened, and the model report.
+  The benchmark tables come from the database (newest upload of each); any table not uploaded yet falls back to `models/results`.
+- **Data hub** (`/#hub`, needs the admin key): add households, devices and cartridges; finish a cartridge with the liters it
+  failed at; log a bench reading by hand; drag in a CSV of readings; log caused failures and notes; upload model result CSVs.
+- **3D twin** (`/twin/`).
+
+After a new benchmark run you can also upload the results from Terminal:
+`python runner/push_scores.py --api https://filter-monitor-api.<name>.workers.dev --admin-key <KEY> --run "Jan 12 real cartridges"`
+
 To add a shadcn component later: `cd dashboard && npx shadcn@latest add dialog` (components.json is set up).
 
 ## For your own dashboard or the 3D twin
@@ -126,3 +137,4 @@ This project uses a tiny part of that. If a dashboard is left open on many scree
 | `seed.sql` | Demo data from the v0 simulator; remove with `DELETE FROM households WHERE is_demo = 1;` |
 | `wrangler.toml` | Worker settings and the database link |
 | `runner/run_models.py` | Liters-left model runner |
+| `runner/push_scores.py` | Uploads models/results tables to the Models page |
