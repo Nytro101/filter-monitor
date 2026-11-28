@@ -103,6 +103,15 @@ Commands (run inside this folder):
 | `npm run ship` | Builds the dashboard and deploys (use after editing files yourself) |
 | `npm run dev` then `npm run dash` | Local API on :8787, dashboard with live reload on :5173 |
 
+### Stray light
+The dashboard computes removal as 1 − (after − stray) ÷ (before − stray) on IR scatter. Stray is 40 counts for simulated
+cartridges and 0 for real ones until it is measured with blank readings in v1; set it in `dashboard/src/lib/api.ts` (`strayFor`).
+
+### Demo stream
+`src/demo.ts` runs every 5 minutes (cron in `wrangler.toml`) and adds simulated cycles to the demo households only:
+readings, predictions, alerts, the odd caused bypass, and a new cartridge when one wears out. Run it at once from
+`POST /api/admin/demo-tick`. To stop it, delete the `[triggers]` block in `wrangler.toml` and push.
+
 ### Pages
 - **Live data** (`/#live`): households, cartridges, charts, 3D chart of every cartridge.
 - **Models** (`/#models`): model benchmark charts, a live scorecard of predictions vs what actually happened, and the model report.

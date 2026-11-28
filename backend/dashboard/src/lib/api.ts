@@ -39,8 +39,13 @@ export async function api<T>(path: string): Promise<T> {
 // ---------- derived series
 export type Point = { liters: number; removal: number | null; dp: number | null; after: number | null; before: number | null };
 
-/** Pair each "before" reading with its "after" reading (same liters) and compute removal = 1 - after/before scatter. */
-export function pairs(readings: Reading[]): Point[] {
+/** Stray light on the scatter detector, in counts. Known for simulated cartridges; for real ones it is 0 until
+ *  measured with blank readings in v1 (then set it here or per device). */
+export const strayFor = (c: { is_simulated: number }) => (c.is_simulated ? 40 : 0);
+
+/** Pair each "before" reading with its "after" reading (same liters):
+ *  removal = 1 - (after - stray) / (before - stray), on IR scatter. */
+export function pairs(readings: Reading[], stray = 0): Point[] {
   const by = new Map<string, { liters: number; before?: Reading; after?: Reading }>();
   for (const r of readings) {
     const k = r.liters.toFixed(3);
@@ -52,7 +57,7 @@ export function pairs(readings: Reading[]): Point[] {
     const b = o.before!.ir_scatter, a = o.after!.ir_scatter;
     return {
       liters: o.liters,
-      removal: b && b > 0 && a != null ? Math.max(0, 1 - a / b) : null,
+      removal: b != null && b - stray > 0 && a != null ? Math.max(0, 1 - (a - stray) / (b - stray)) : null,
       dp: o.after!.p1 != null && o.after!.p2 != null ? o.after!.p1 - o.after!.p2 : null,
       after: a, before: b,
     };

@@ -37,8 +37,12 @@
  *   POST /api/admin/model-scores                 {table, run, note?, rows: [...]} a benchmark table
  *   GET  /api/admin/model-scores                 list of uploads;  DELETE /api/admin/model-scores/:id
  *   GET  /api/models/scores                      newest upload of each benchmark table (public)
- *   GET  /api/models/scorecard                   predictions vs truth on finished cartridges (readable households)
+ *   POST /api/admin/demo-tick                    run the demo stream once now (it also runs every 5 minutes)
+ *   GET  /api/models/scorecard                   predictions vs truth on cartridges that failed by aging (no caused
+ *                                                failure), made before the failure point (readable households)
  */
+
+import { demoTick } from "./demo";
 
 export interface Env {
   DB: D1Database;
@@ -280,7 +284,8 @@ async function liveScorecard(env: Env, req: Request) {
            c.failed_at_l, c.status, c.is_simulated, c.rated_l, h.name AS household
     FROM predictions p JOIN cartridges c ON c.id = p.cartridge_id JOIN devices d ON d.id = c.device_id
     JOIN households h ON h.id = d.household_id
-    WHERE c.failed_at_l IS NOT NULL AND p.liters_left IS NOT NULL
+    WHERE c.failed_at_l IS NOT NULL AND p.liters_left IS NOT NULL AND p.liters_used <= c.failed_at_l
+      AND NOT EXISTS (SELECT 1 FROM events e WHERE e.cartridge_id = c.id AND e.type = 'caused_failure')
       AND d.household_id IN (${ids.map(() => "?").join(",")})
     ORDER BY p.cartridge_id, p.liters_used LIMIT 5000`).bind(...ids).all<any>();
   const points = r.results.map((x) => ({ ...x, true_left: Math.max(0, x.failed_at_l - x.liters_used) }));
@@ -408,6 +413,7 @@ async function admin(env: Env, req: Request, parts: string[], url: URL) {
     return json({ ok: true });
   }
   if (what === "check" && m === "GET") return json({ ok: true });
+  if (what === "demo-tick" && m === "POST") return json(await demoTick(env, { force: true }));
   if (what === "cartridges" && m === "GET" && id && sub === "events") {
     return json((await env.DB.prepare("SELECT * FROM events WHERE cartridge_id = ? ORDER BY ts").bind(id).all()).results);
   }
@@ -437,6 +443,10 @@ async function admin(env: Env, req: Request, parts: string[], url: URL) {
 
 // ------------------------------------------------------------------ router
 export default {
+  /** cron (wrangler.toml): advance the simulated demo households */
+  async scheduled(_c: ScheduledController, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(demoTick(env).then((r) => console.log("demo tick", JSON.stringify(r))));
+  },
   async fetch(req: Request, env: Env): Promise<Response> {
     if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
     const url = new URL(req.url);

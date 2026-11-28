@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { Grid, Html, Line, OrbitControls } from "@react-three/drei";
+import { Grid, Line, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 
 export type Series3D = { id: string; label: string; points: { x: number; y: number }[]; selected: boolean };
@@ -105,7 +105,14 @@ function Pulse({ at, color }: { at: [number, number, number]; color: [number, nu
   </group>;
 }
 
-function Scene({ series, cfg, dark, onSelect }: { series: Series3D[]; cfg: MetricCfg; dark: boolean; onSelect: (id: string) => void }) {
+// Labels are plain DOM on top of the canvas, moved every frame (drei <Html> breaks on unmount under React 19).
+type Anchor = "right" | "below" | "left" | "tip";
+type Lbl = { id: string; pos: [number, number, number]; text: string; color?: string; strong?: boolean; anchor: Anchor; hidden?: boolean };
+const ANCHOR: Record<Anchor, string> = { right: "translate(-100%,-50%)", below: "translate(-50%,0)", left: "translate(0,-50%)", tip: "translate(-50%,calc(-100% - 12px))" };
+type LabelBus = { list: Lbl[]; els: Map<string, HTMLDivElement> };
+
+function Scene({ series, cfg, dark, onSelect, bus, onLabels }: { series: Series3D[]; cfg: MetricCfg; dark: boolean; onSelect: (id: string) => void;
+  bus: React.MutableRefObject<LabelBus>; onLabels: (l: Lbl[]) => void }) {
   const p = useMemo(() => palette(dark), [dark]);
   const [hover, setHover] = useState<{ pos: [number, number, number]; x: number; y: number; label: string } | null>(null);
   const maxX = Math.max(1, ...series.flatMap((s) => s.points.map((q) => q.x)));
@@ -115,12 +122,42 @@ function Scene({ series, cfg, dark, onSelect }: { series: Series3D[]; cfg: Metri
   const depth = Math.max(1, (n - 1) * GAP) + 1.2;
   // frame the view to the number of cartridges
   const camera = useThree((st) => st.camera);
+  const size = useThree((st) => st.size);
   useEffect(() => {
     const dist = 11 + Math.min(n, 8) * 0.75;
     const dir = camera.position.clone().sub(new THREE.Vector3(0, 1.1, 0)).normalize();
     camera.position.copy(dir.multiplyScalar(dist).add(new THREE.Vector3(0, 1.1, 0)));
   }, [n, camera]);
-  const lab = "pointer-events-none select-none whitespace-nowrap text-[12px] font-mono font-medium";
+
+  // every label of the scene, in world coordinates
+  const labels = useMemo<Lbl[]>(() => {
+    const l: Lbl[] = [];
+    [0, 0.25, 0.5, 0.75, 1].forEach((t, i) => {
+      l.push({ id: `y${i}`, pos: [-W / 2 - 0.15, t * H, -depth / 2], text: cfg.yFmt(cfg.yMin + t * (cfg.yMax - cfg.yMin)), color: p.text, anchor: "right" });
+      l.push({ id: `x${i}`, pos: [-W / 2 + t * W, 0, depth / 2 + 0.1], text: `${Math.round(t * maxX)} L`, color: p.text, anchor: "below" });
+    });
+    if (cfg.threshold) l.push({ id: "thr", pos: [W / 2 + 0.15, yOf(cfg.threshold.y), -depth / 2], text: cfg.threshold.label, color: p.thr, anchor: "left" });
+    series.forEach((s, i) => l.push({ id: `s${s.id}`, pos: [W / 2 + 0.2, 0.05, z0 + i * GAP], text: s.label, color: s.selected ? undefined : p.text, strong: s.selected, anchor: "left" }));
+    return l;
+  }, [series, cfg, p, maxX, depth, z0, yOf]);
+  useEffect(() => { onLabels(labels); }, [labels, onLabels]);
+  bus.current.list = hover ? [...labels, { id: "tip", pos: hover.pos, text: "", anchor: "tip" }] : labels;
+
+  const v = useMemo(() => new THREE.Vector3(), []);
+  useFrame(() => {
+    for (const l of bus.current.list) {
+      const el = bus.current.els.get(l.id); if (!el) continue;
+      v.set(l.pos[0], l.pos[1], l.pos[2]).project(camera);
+      if (v.z > 1) { el.style.opacity = "0"; continue; }
+      el.style.opacity = "1";
+      el.style.transform = `translate(${(v.x * 0.5 + 0.5) * size.width}px,${(-v.y * 0.5 + 0.5) * size.height}px) ${ANCHOR[l.anchor]}`;
+    }
+    const tip = bus.current.els.get("tip");
+    if (tip) {
+      tip.style.display = hover ? "block" : "none";
+      if (hover) tip.dataset.text = `${hover.label}|${hover.x.toFixed(0)} L|${cfg.yFmt(hover.y)}`;
+    }
+  });
 
   return (
     <>
@@ -131,66 +168,64 @@ function Scene({ series, cfg, dark, onSelect }: { series: Series3D[]; cfg: Metri
       <Grid position={[0, -0.002, 0]} args={[30, 30]} cellSize={0.5} cellThickness={0.6} sectionSize={2.5}
         sectionThickness={1} cellColor={p.cell} sectionColor={p.section} fadeDistance={26} fadeStrength={1.6} infiniteGrid />
 
-      {/* back wall ticks */}
-      {[0, 0.25, 0.5, 0.75, 1].map((t) => {
-        const v = cfg.yMin + t * (cfg.yMax - cfg.yMin);
-        return <group key={t}>
-          <Line points={[[-W / 2, t * H, -depth / 2], [W / 2, t * H, -depth / 2]]} color={p.section} lineWidth={0.6} transparent opacity={0.6} />
-          <Html position={[-W / 2 - 0.15, t * H, -depth / 2]} center={false} style={{ transform: "translate(-100%,-50%)", color: p.text }}>
-            <div className={lab}>{cfg.yFmt(v)}</div></Html>
-        </group>;
-      })}
+      {[0, 0.25, 0.5, 0.75, 1].map((t) => (
+        <Line key={t} points={[[-W / 2, t * H, -depth / 2], [W / 2, t * H, -depth / 2]]} color={p.section} lineWidth={0.6} transparent opacity={0.6} />
+      ))}
       <Line points={[[-W / 2, 0, -depth / 2], [-W / 2, H, -depth / 2]]} color={p.section} lineWidth={0.8} />
 
-      {/* x axis labels along the front */}
-      {[0, 0.25, 0.5, 0.75, 1].map((t) => (
-        <Html key={t} position={[-W / 2 + t * W, 0, depth / 2 + 0.1]} style={{ transform: "translate(-50%,0)", color: p.text }}>
-          <div className={lab}>{Math.round(t * maxX)} L</div></Html>
-      ))}
-
-      {cfg.threshold && (
-        <group position={[0, yOf(cfg.threshold.y), 0]}>
-          <mesh rotation={[-Math.PI / 2, 0, 0]}>
-            <planeGeometry args={[W, depth]} />
-            <meshBasicMaterial color={p.thr} transparent opacity={dark ? 0.07 : 0.06} side={THREE.DoubleSide} depthWrite={false} />
-          </mesh>
-          <Line points={[[-W / 2, 0, -depth / 2], [W / 2, 0, -depth / 2], [W / 2, 0, depth / 2], [-W / 2, 0, depth / 2], [-W / 2, 0, -depth / 2]]}
-            color={p.thr} lineWidth={1} dashed dashSize={0.18} gapSize={0.12} transparent opacity={0.7} />
-          <Html position={[W / 2 + 0.15, 0, -depth / 2]} style={{ transform: "translate(0,-50%)", color: p.thr }}>
-            <div className={lab}>{cfg.threshold.label}</div></Html>
-        </group>
-      )}
+      <group position={[0, cfg.threshold ? yOf(cfg.threshold.y) : 0, 0]} visible={!!cfg.threshold}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[W, depth]} />
+          <meshBasicMaterial color={p.thr} transparent opacity={dark ? 0.07 : 0.06} side={THREE.DoubleSide} depthWrite={false} />
+        </mesh>
+        <Line points={[[-W / 2, 0, -depth / 2], [W / 2, 0, -depth / 2], [W / 2, 0, depth / 2], [-W / 2, 0, depth / 2], [-W / 2, 0, -depth / 2]]}
+          color={p.thr} lineWidth={1} dashed dashSize={0.18} gapSize={0.12} transparent opacity={0.7} />
+      </group>
 
       {series.map((s, i) => (
-        <group key={s.id}>
-          <Ribbon s={s} z={z0 + i * GAP} xOf={xOf} yOf={yOf} cfg={cfg} p={p} onSelect={onSelect} onHover={setHover} />
-          <Html position={[W / 2 + 0.2, 0.05, z0 + i * GAP]} style={{ transform: "translate(0,-50%)", color: s.selected ? undefined : p.text }}>
-            <div className={lab + (s.selected ? " text-foreground font-semibold" : "")}>{s.label}</div></Html>
-        </group>
+        <Ribbon key={s.id} s={s} z={z0 + i * GAP} xOf={xOf} yOf={yOf} cfg={cfg} p={p} onSelect={onSelect} onHover={setHover} />
       ))}
-
-      {hover && (
-        <Html position={hover.pos} style={{ transform: "translate(-50%, calc(-100% - 12px))", pointerEvents: "none" }}>
-          <div className="rounded-md border bg-popover px-2.5 py-1.5 text-[13px] shadow-lg whitespace-nowrap">
-            <div className="text-muted-foreground">{hover.label} · <span className="num">{hover.x.toFixed(0)} L</span></div>
-            <div className="num font-semibold text-foreground">{cfg.yFmt(hover.y)}</div>
-          </div>
-        </Html>
-      )}
     </>
   );
 }
 
 export function Chart3D({ series, cfg, dark, onSelect, autoRotate = true }: { series: Series3D[]; cfg: MetricCfg; dark: boolean; onSelect: (id: string) => void; autoRotate?: boolean }) {
   const [interacting, setInteracting] = useState(false);
+  const bus = useRef<LabelBus>({ list: [], els: new Map() });
+  const [labels, setLabels] = useState<Lbl[]>([]);
+  const onLabels = useCallback((l: Lbl[]) => setLabels(l), []);
+  const [tip, setTip] = useState<string[] | null>(null);
+  // the tooltip's words come from the scene through a data attribute; read them a few times a second
+  useEffect(() => {
+    const t = setInterval(() => {
+      const el = bus.current.els.get("tip");
+      const v = el && el.style.display !== "none" ? el.dataset.text?.split("|") ?? null : null;
+      setTip((o) => (o?.join() === v?.join() ? o : v));
+    }, 120);
+    return () => clearInterval(t);
+  }, []);
+  const lab = "pointer-events-none absolute top-0 left-0 select-none whitespace-nowrap font-mono text-[12px] font-medium will-change-transform";
   return (
-    <Canvas dpr={[1, 2]} camera={{ position: [10.5, 6.2, 11.5], fov: 34 }} gl={{ antialias: true, alpha: true }}
-      onPointerMissed={() => undefined} style={{ touchAction: "none" }}>
-      <Scene series={series} cfg={cfg} dark={dark} onSelect={onSelect} />
-      <OrbitControls makeDefault enableDamping dampingFactor={0.08} enablePan={false}
-        minDistance={7} maxDistance={22} minPolarAngle={0.25} maxPolarAngle={Math.PI / 2.08}
-        target={[0, 1.1, 0]} autoRotate={autoRotate && !interacting} autoRotateSpeed={0.35}
-        onStart={() => setInteracting(true)} />
-    </Canvas>
+    <div className="relative h-full w-full">
+      <Canvas dpr={[1, 2]} camera={{ position: [10.5, 6.2, 11.5], fov: 34 }} gl={{ antialias: true, alpha: true }}
+        onPointerMissed={() => undefined} style={{ touchAction: "none" }}>
+        <Scene series={series} cfg={cfg} dark={dark} onSelect={onSelect} bus={bus} onLabels={onLabels} />
+        <OrbitControls makeDefault enableDamping dampingFactor={0.08} enablePan={false}
+          minDistance={7} maxDistance={22} minPolarAngle={0.25} maxPolarAngle={Math.PI / 2.08}
+          target={[0, 1.1, 0]} autoRotate={autoRotate && !interacting} autoRotateSpeed={0.35}
+          onStart={() => setInteracting(true)} />
+      </Canvas>
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        {labels.map((l) => (
+          <div key={l.id} ref={(el) => { if (el) bus.current.els.set(l.id, el); else bus.current.els.delete(l.id); }}
+            className={lab + (l.strong ? " font-semibold text-foreground" : "")} style={{ color: l.color, opacity: 0 }}>{l.text}</div>
+        ))}
+        <div ref={(el) => { if (el) bus.current.els.set("tip", el); else bus.current.els.delete("tip"); }}
+          className="pointer-events-none absolute top-0 left-0 rounded-md border bg-popover px-2.5 py-1.5 text-[13px] whitespace-nowrap shadow-lg" style={{ display: "none" }}>
+          <div className="text-muted-foreground">{tip?.[0]} · <span className="num">{tip?.[1]}</span></div>
+          <div className="num font-semibold text-foreground">{tip?.[2]}</div>
+        </div>
+      </div>
+    </div>
   );
 }

@@ -19,7 +19,7 @@ import { animate, splitText, stagger as aStagger, svg } from "animejs";
 import type { MetricCfg, Series3D } from "@/components/Scene3D";
 const Chart3D = lazy(() => import("@/components/Scene3D").then((m) => ({ default: m.Chart3D })));
 import { MetricArea, PredictionChart } from "@/components/Charts";
-import { fmt, pairs, parseDetail, REMOVAL_LINE, setAccessCode, statusOf, type Cartridge, type Point, type Prediction } from "@/lib/api";
+import { fmt, pairs, parseDetail, strayFor, REMOVAL_LINE, setAccessCode, statusOf, type Cartridge, type Point, type Prediction } from "@/lib/api";
 import { useMonitor, type PerCart } from "@/lib/useMonitor";
 import { cn } from "@/lib/utils";
 
@@ -121,7 +121,7 @@ export default function App() {
     if (!cid || !carts.some((c) => c.id === cid)) setCid((carts.find((c) => c.status === "active") ?? carts[carts.length - 1]).id);
   }, [carts, cid]);
 
-  const per = useMemo(() => Object.fromEntries(carts.map((c) => [c.id, pairs(m.data[c.id]?.readings ?? [])])), [carts, m.data]);
+  const per = useMemo(() => Object.fromEntries(carts.map((c) => [c.id, pairs(m.data[c.id]?.readings ?? [], strayFor(c))])), [carts, m.data]);
   const cart = carts.find((c) => c.id === cid) ?? carts.find((c) => c.status === "active") ?? carts[carts.length - 1] ?? null;
   const d: PerCart = (cart && m.data[cart.id]) || { readings: [], events: [], preds: [] };
   const P = (cart && per[cart.id]) || [];
@@ -309,7 +309,7 @@ export default function App() {
 
             {/* precise 2D charts */}
             <div className="grid gap-5 md:grid-cols-2">
-              <ChartCard draw={`rem-${cart.id}-${P.length}`} title="Particle removal" desc="Falling toward the dashed line means breakthrough.">
+              <ChartCard draw={`rem-${cart.id}-${P.length}`} title="Particle removal" desc={`Falling toward the dashed line means breakthrough. 1 − (after − stray) ÷ (before − stray), stray = ${strayFor(cart)} counts.`}>
                 <MetricArea id="rem" data={P.filter((p) => p.removal != null)} dataKey="removal" color="var(--chart-1)" pct
                   threshold={{ y: REMOVAL_LINE, label: "85% line" }} alerts={alerts} yDomain={[(min: number) => Math.max(0, Math.floor(min * 10) / 10), 1]} />
               </ChartCard>

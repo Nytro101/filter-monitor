@@ -14,3 +14,7 @@ enabled = true
 # Requests that are not a file (all of /api/...) go to the Worker.
 [assets]
 directory = "./dashboard/dist"
+
+# Demo stream: every 5 minutes, advance the SIMULATED demo households (src/demo.ts). Remove to stop it.
+[triggers]
+crons = ["*/5 * * * *"]

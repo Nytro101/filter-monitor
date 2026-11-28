@@ -1599,3 +1599,11 @@ insert into predictions (cartridge_id, ts, model, model_version, liters_used, li
 ('d25a1bf4-163c-5098-ac76-433c94fb5cab', '2026-11-17T08:59:40.727272Z', 'Ensemble (Hier. Bayes + boosting) (calibrated)', 'sim-demo-2026-11-26', 374.87, 104.009, 74.3323, 172.5748, null, 0.9583, 6, 2),
 ('d25a1bf4-163c-5098-ac76-433c94fb5cab', '2026-11-19T23:09:16.727272Z', 'Ensemble (Hier. Bayes + boosting) (calibrated)', 'sim-demo-2026-11-26', 403.36, 78.3811, 61.5184, 134.6908, null, 0.9508, 6, 2),
 ('dafd5b82-faa9-5783-9127-ba25b137e9a8', '2026-11-26T01:58:29.090909Z', 'Ensemble (Hier. Bayes + boosting) (calibrated)', 'sim-demo-2026-11-26', 34.47, 403.9751, 265.004, 510.3349, null, 0.9542, 6, 2);
+
+-- Two more demo households, started empty: the demo stream (src/demo.ts) installs their first cartridges.
+insert into households (id, name, is_demo) values
+('c8e1f6a2-4d3b-5e7f-9a10-2b3c4d5e6f70', 'Sim household 4', 1),
+('d9f2a7b3-5e4c-5f80-8b21-3c4d5e6f7a81', 'Sim household 5', 1);
+insert into devices (id, household_id, label, firmware) values
+('e0a3b8c4-6f5d-5091-9c32-4d5e6f7a8b92', 'c8e1f6a2-4d3b-5e7f-9a10-2b3c4d5e6f70', 'SIM-H4', 'sim-0.1'),
+('f1b4c9d5-7a6e-51a2-8d43-5e6f7a8b9ca3', 'd9f2a7b3-5e4c-5f80-8b21-3c4d5e6f7a81', 'SIM-H5', 'sim-0.1');

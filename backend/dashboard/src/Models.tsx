@@ -151,7 +151,7 @@ export function ModelsPage() {
       <Section icon={<Target />} title="Liters left: which model wins" desc="Error is the average miss as a % of each filter's whole life. Lower is better.">
         <LitersLeft t={t} />
       </Section>
-      <Section icon={<Radio />} title="Live scorecard" desc="Every liters-left prediction the model runner posted for a cartridge that has since failed, against what actually happened. It fills in as real cartridges finish.">
+      <Section icon={<Radio />} title="Live scorecard" desc="Every liters-left prediction made before a cartridge wore out, against what actually happened. Caused failures (bypass, cut O-ring) are left out: no model can foresee them. It fills in as real cartridges finish.">
         <Scorecard pts={pts} />
       </Section>
       <Section icon={<Radar />} title="Catching sudden failures (simulated)" desc="Detectors set to a similar false-alarm level on healthy cartridges, then scored on cut O-rings and opened bypass valves.">
