@@ -1,0 +1,53 @@
+scenario,model,MAE_pct_life,median_AE_pct,bias_pct,cover90,width_pct,late_rate,lowbound_late,ran,n
+full6,Ensemble (Hier. Bayes + boosting),8.664,5.918,1.935,0.961,49.64,0.199,0.018,1.0,900
+full6,Ensemble (Hier. Bayes + boosting) (calibrated),8.664,5.918,1.935,0.897,40.847,0.199,0.053,1.0,900
+full6,Gamma process (random effect),202.294,244.33,202.272,0.392,121.921,0.98,0.608,1.0,900
+full6,Gradient boosting,9.612,6.407,1.693,0.648,28.153,0.214,0.198,1.0,900
+full6,Gradient boosting (calibrated),9.612,6.407,1.693,0.864,98.723,0.214,0.083,1.0,900
+full6,Hierarchical Bayes physics,8.74,6.203,2.178,0.942,44.86,0.204,0.03,1.0,900
+full6,Hierarchical Bayes physics (calibrated),8.74,6.203,2.178,0.893,35.392,0.204,0.048,1.0,900
+full6,Own trend (linear),190.553,209.832,190.157,,,0.98,,1.0,900
+full6,"Physics curve, this unit only",309.074,311.104,307.948,0.702,343.177,0.992,0.298,1.0,900
+full6,Physics-guided GP,9.973,6.236,-0.997,0.914,43.643,0.171,0.027,1.0,900
+full6,Physics-guided GP (calibrated),9.973,6.236,-0.997,0.881,38.124,0.171,0.048,1.0,900
+full6,Similarity (kernel),12.045,9.851,5.968,0.68,28.267,0.372,0.204,1.0,900
+full6,Timer (fleet life),11.591,9.496,5.659,0.667,26.026,0.369,0.208,1.0,900
+full6,Timer (rated),16.045,12.728,-15.707,,,0.0,,1.0,900
+many30,Ensemble (Hier. Bayes + boosting),7.609,6.304,-0.981,0.973,43.36,0.1,0.017,1.0,300
+many30,Gamma process (random effect),317.571,320.258,317.571,0.0,227.597,1.0,1.0,1.0,300
+many30,Gradient boosting,8.031,6.195,-1.216,0.72,21.75,0.12,0.127,1.0,300
+many30,Hierarchical Bayes physics,7.935,5.751,-0.746,0.957,43.061,0.117,0.017,1.0,300
+many30,Own trend (linear),197.807,225.422,197.615,,,0.987,,1.0,300
+many30,"Physics curve, this unit only",329.086,328.89,328.576,0.701,356.577,0.997,0.299,1.0,300
+many30,Physics-guided GP,7.817,5.751,-0.776,0.96,42.975,0.113,0.017,1.0,300
+many30,Similarity (kernel),9.603,8.006,0.043,0.907,38.119,0.217,0.043,1.0,300
+many30,Timer (fleet life),9.612,7.723,-0.705,0.863,37.016,0.163,0.067,1.0,300
+many30,Timer (rated),16.954,14.217,-16.336,,,0.013,,1.0,300
+plan6,Ensemble (Hier. Bayes + boosting),9.233,7.132,-0.293,0.963,73.983,0.177,0.018,1.0,900
+plan6,Ensemble (Hier. Bayes + boosting) (calibrated),9.233,7.132,-0.293,0.879,47.387,0.177,0.044,1.0,900
+plan6,Gamma process (random effect),239.748,246.051,239.748,0.074,175.677,1.0,0.926,1.0,900
+plan6,Gradient boosting,9.846,7.243,-5.239,0.65,36.516,0.083,0.081,0.933,900
+plan6,Gradient boosting (calibrated),9.846,7.243,-5.239,0.755,71.11,0.083,0.05,0.933,900
+plan6,Hierarchical Bayes physics,10.125,7.87,3.439,0.929,60.576,0.262,0.047,1.0,900
+plan6,Hierarchical Bayes physics (calibrated),10.125,7.87,3.439,0.891,49.147,0.262,0.053,1.0,900
+plan6,Own trend (linear),167.975,188.876,167.802,,,0.984,,1.0,900
+plan6,"Physics curve, this unit only",253.222,254.018,252.02,0.678,290.6,0.991,0.322,1.0,900
+plan6,Physics-guided GP,10.09,7.619,3.361,0.936,56.509,0.264,0.042,1.0,900
+plan6,Physics-guided GP (calibrated),10.09,7.619,3.361,0.88,46.615,0.264,0.056,1.0,900
+plan6,Similarity (kernel),11.998,10.599,-6.493,0.313,9.232,0.121,0.165,0.933,900
+plan6,Timer (fleet life),12.05,10.634,-6.642,0.298,8.634,0.124,0.175,0.933,900
+plan6,Timer (rated),16.092,12.75,-15.923,,,0.0,,1.0,900
+skewed_plan6,Ensemble (Hier. Bayes + boosting),8.888,6.52,1.385,0.982,94.747,0.19,0.013,1.0,900
+skewed_plan6,Ensemble (Hier. Bayes + boosting) (calibrated),8.888,6.52,1.385,0.854,52.304,0.19,0.121,1.0,900
+skewed_plan6,Gamma process (random effect),165.028,154.119,165.001,0.283,121.952,0.992,0.717,1.0,900
+skewed_plan6,Gradient boosting,9.214,6.795,-2.072,0.535,22.613,0.134,0.152,1.0,900
+skewed_plan6,Gradient boosting (calibrated),9.214,6.795,-2.072,0.766,78.603,0.134,0.073,1.0,900
+skewed_plan6,Hierarchical Bayes physics,10.681,6.66,4.842,0.958,87.172,0.264,0.038,1.0,900
+skewed_plan6,Hierarchical Bayes physics (calibrated),10.681,6.66,4.842,0.884,61.363,0.264,0.099,1.0,900
+skewed_plan6,Own trend (linear),128.983,104.945,128.681,,,0.828,,1.0,900
+skewed_plan6,"Physics curve, this unit only",252.384,265.275,251.891,0.728,304.867,0.974,0.272,1.0,900
+skewed_plan6,Physics-guided GP,10.258,6.661,2.44,0.952,67.133,0.227,0.04,1.0,900
+skewed_plan6,Physics-guided GP (calibrated),10.258,6.661,2.44,0.891,49.043,0.227,0.087,1.0,900
+skewed_plan6,Similarity (kernel),12.136,10.903,-3.811,0.348,15.196,0.189,0.204,1.0,900
+skewed_plan6,Timer (fleet life),12.627,11.294,-3.713,0.346,14.215,0.201,0.209,1.0,900
+skewed_plan6,Timer (rated),13.578,11.221,-11.537,,,0.027,,1.0,900

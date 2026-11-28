@@ -1,0 +1,7 @@
+regime,model,macro_F1,balanced_acc,F1_healthy,F1_organics_breakthrough,F1_particle_breakthrough,F1_clogged,F1_bypass
+big,Gradient boosting,0.934,0.933,0.994,0.972,0.844,0.957,0.903
+big,Logistic regression,0.899,0.933,0.992,0.958,0.77,0.883,0.892
+big,Random forest,0.939,0.945,0.996,0.977,0.846,0.962,0.913
+plan,Gradient boosting,0.77,0.789,0.977,0.918,0.674,0.546,0.737
+plan,Logistic regression,0.769,0.781,0.985,0.901,0.6,0.562,0.797
+plan,Random forest,0.787,0.794,0.987,0.925,0.655,0.574,0.795

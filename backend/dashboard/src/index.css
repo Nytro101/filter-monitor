@@ -143,3 +143,19 @@
 }
 .spotlight:hover::before, .spotlight:hover::after { opacity: 1; }
 [data-reveal] { will-change: transform, opacity; }
+
+/* rendered model report */
+.report { font-size: 14.5px; line-height: 1.65; }
+.report h1 { font-size: 22px; font-weight: 650; margin: 0 0 8px; letter-spacing: -0.01em; }
+.report h2 { font-size: 18px; font-weight: 650; margin: 28px 0 8px; padding-top: 14px; border-top: 1px solid var(--border); }
+.report h3 { font-size: 15.5px; font-weight: 650; margin: 20px 0 6px; }
+.report p, .report ul, .report ol { margin: 8px 0; }
+.report ul { list-style: disc; padding-left: 22px; } .report ol { list-style: decimal; padding-left: 22px; }
+.report li { margin: 3px 0; }
+.report strong { color: var(--foreground); font-weight: 650; }
+.report code { font-family: var(--font-mono); font-size: 0.9em; background: var(--muted); padding: 1px 5px; border-radius: 3px; }
+.report hr { border: 0; border-top: 1px solid var(--border); margin: 18px 0; }
+.report a { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+.report table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13.5px; display: block; overflow-x: auto; }
+.report th, .report td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; }
+.report th { background: var(--muted); font-weight: 600; }

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Activity, AlertTriangle, ArrowUpRight, Box, Gauge, House, KeyRound, Moon, Move3d, Sun, Timer, Waves } from "lucide-react";
+import { Activity, AlertTriangle, ArrowUpRight, Box, BrainCircuit, Gauge, House, KeyRound, Moon, Move3d, Radio, Sun, Timer, Waves } from "lucide-react";
+import { ModelsPage } from "@/Models";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -139,6 +140,11 @@ export default function App() {
       : (per[c.id] ?? []).filter((p) => p[metric as keyof Point] != null).map((p) => ({ x: p.liters, y: p[metric as keyof Point] as number })),
   }));
 
+  const [view, setView] = useState<"live" | "models">(() => (location.hash === "#models" ? "models" : "live"));
+  useEffect(() => {
+    const on = () => setView(location.hash === "#models" ? "models" : "live");
+    addEventListener("hashchange", on); return () => removeEventListener("hashchange", on);
+  }, []);
   const headerRef = useRef<HTMLElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const [spin, setSpin] = useState(true);
@@ -153,7 +159,18 @@ export default function App() {
         <div className="mx-auto flex max-w-[1320px] flex-wrap items-center gap-3 px-5 py-3">
           <Logo />
           <div className="mx-2 hidden h-6 w-px bg-border sm:block" />
-          <div data-anim="ctl" className="relative">
+          <nav data-anim="ctl" className="flex items-center rounded-md border bg-muted/60 p-0.5 text-[13.5px]" aria-label="Pages">
+            {([["live", "Live data", Radio], ["models", "Models", BrainCircuit]] as const).map(([k, label, I]) => (
+              <a key={k} href={k === "models" ? "#models" : "#live"} aria-current={view === k ? "page" : undefined}
+                className={cn("relative flex h-8 items-center gap-1.5 rounded-[4px] px-3 font-medium transition-colors",
+                  view === k ? "text-foreground" : "text-muted-foreground hover:text-foreground")}>
+                {view === k && <motion.span layoutId="nav" className="absolute inset-0 rounded-[4px] bg-background shadow-sm dark:bg-input/50" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
+                <I className="relative size-3.5" /><span className="relative">{label}</span>
+              </a>
+            ))}
+            <a href="/twin/" className="flex h-8 items-center gap-1 rounded-[4px] px-3 font-medium text-muted-foreground transition-colors hover:text-foreground">3D twin <ArrowUpRight className="size-3.5" /></a>
+          </nav>
+          {view === "live" && <div data-anim="ctl" className="relative">
           <House className="pointer-events-none absolute top-1/2 left-2.5 z-10 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Select value={m.hid ?? undefined} onValueChange={(v) => m.setHid(v)}>
             <SelectTrigger className="w-[240px] pl-8"><SelectValue placeholder="Household" /></SelectTrigger>
@@ -163,7 +180,7 @@ export default function App() {
               </SelectItem>)}
             </SelectContent>
           </Select>
-          </div>
+          </div>}
           <div className="flex-1" />
           <form data-anim="ctl" onSubmit={unlock} className="flex -space-x-px">
             <div className="relative">
@@ -178,6 +195,7 @@ export default function App() {
       </header>
 
       <main ref={mainRef} className="mx-auto max-w-[1320px] px-5 pt-5 pb-16">
+        {view === "models" ? <ModelsPage /> : <>
         {m.error && !m.detail && (
           <Card className="mb-5 border-bad/40"><CardContent className="pt-4 text-sm">Could not reach the API ({m.error}).</CardContent></Card>
         )}
@@ -317,11 +335,12 @@ export default function App() {
         )}
 
         {!cart && m.detail && <div className="py-24 text-center text-sm text-muted-foreground">This household has no cartridges yet.</div>}
+        </>}
 
-        <p className="mt-8 max-w-3xl text-[13px] leading-relaxed text-muted-foreground">
+        {view === "live" && <p className="mt-8 max-w-3xl text-[13px] leading-relaxed text-muted-foreground">
           Status labels use display rules (85% removal line, 50 L warning), not the model. Liters left comes from the calibrated
           ensemble trained on past cartridges. Data refreshes every 10 seconds.
-        </p>
+        </p>}
       </main>
     </TooltipProvider>
   );
