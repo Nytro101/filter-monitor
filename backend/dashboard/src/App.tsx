@@ -4,6 +4,7 @@ import { Activity, AlertTriangle, ArrowUpRight, BookOpen, Box, BrainCircuit, Che
 import { ModelsPage } from "@/Models";
 import { DataHub } from "@/DataHub";
 import { DocsPage } from "@/Docs";
+import { Guide } from "@/components/Guide";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -169,11 +170,11 @@ export default function App() {
 
   return (
     <TooltipProvider delayDuration={150}>
-      <header ref={headerRef} className="sticky top-0 z-40 border-b bg-background/70 backdrop-blur-xl">
+      <header ref={headerRef} className="top-0 z-40 border-b md:sticky bg-background/70 backdrop-blur-xl">
         <div className="mx-auto flex max-w-[1320px] flex-wrap items-center gap-3 px-5 py-3">
           <Logo />
           <div className="mx-2 hidden h-6 w-px bg-border sm:block" />
-          <nav data-anim="ctl" className="flex items-center rounded-md border bg-muted/60 p-0.5 text-[13.5px]" aria-label="Pages">
+          <nav data-anim="ctl" className="flex max-w-full items-center overflow-x-auto whitespace-nowrap rounded-md border bg-muted/60 p-0.5 text-[13.5px]" aria-label="Pages">
             {([["live", "Live data", Radio], ["models", "Models", BrainCircuit], ["hub", "Data hub", Database], ["docs", "Docs", BookOpen]] as const).map(([k, label, I]) => (
               <a key={k} href={`#${k}`} aria-current={view === k ? "page" : undefined}
                 className={cn("relative flex h-8 items-center gap-1.5 rounded-[4px] px-3 font-medium transition-colors",
@@ -196,6 +197,7 @@ export default function App() {
           </Select>
           </div>}
           <div className="flex-1" />
+          <div data-anim="ctl"><Guide /></div>
           {view === "live" && <form data-anim="ctl" onSubmit={unlock} className="flex -space-x-px">
             <div className="relative">
               <KeyRound className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -249,10 +251,10 @@ export default function App() {
         </AnimatePresence>
 
         {cart && (
-          <motion.div variants={stagger} initial="hidden" animate="show" className="grid gap-5">
+          <motion.div variants={stagger} initial="hidden" animate="show" className="grid grid-cols-1 gap-5">
             {/* hero: status + 3D */}
-            <div className="grid gap-5 lg:grid-cols-12">
-              <motion.div key={cart.id} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease }} className="lg:col-span-4">
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+              <motion.div key={cart.id} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease }} className="min-w-0 lg:col-span-4">
                 <Spotlight className="h-full"><Card className="h-full">
                   <CardHeader>
                     <div>
@@ -293,15 +295,15 @@ export default function App() {
                 </Card></Spotlight>
               </motion.div>
 
-              <motion.div variants={rise} className="lg:col-span-8">
+              <motion.div variants={rise} className="min-w-0 lg:col-span-8">
                 <Spotlight className="h-full"><Card className="h-full overflow-hidden">
-                  <CardHeader>
+                  <CardHeader className="flex-wrap gap-3">
                     <div>
                       <CardTitle>{cfg.title} · {showAll ? `all ${carts.length} filters` : "newest filters"}</CardTitle>
                       <CardDescription>{cfg.desc} Click a ribbon to open that filter.</CardDescription>
                     </div>
                     <Tabs value={metric} onValueChange={setMetric}>
-                      <TabsList>
+                      <TabsList className="h-auto max-w-full flex-wrap">
                         <TabsTrigger value="removal"><Waves />Dirt caught</TabsTrigger>
                         <TabsTrigger value="dp"><Gauge />Clogging</TabsTrigger>
                         <TabsTrigger value="after"><Activity />Getting through</TabsTrigger>
@@ -313,7 +315,7 @@ export default function App() {
                     <Suspense fallback={<div className="grid h-full place-items-center text-xs text-muted-foreground">Loading 3D…</div>}>
                       <Chart3D series={series} cfg={cfg} dark={dark} onSelect={setCid} autoRotate={spin} />
                     </Suspense>
-                    <div className="absolute bottom-3 left-4 flex items-center gap-3 rounded-md border bg-background/90 px-3 py-1.5 text-[12.5px] text-muted-foreground">
+                    <div className="absolute right-4 bottom-3 left-4 flex w-fit flex-wrap items-center gap-3 rounded-md border bg-background/90 px-3 py-1.5 text-[12.5px] text-muted-foreground">
                       <Move3d className="size-3.5" /><span>drag to orbit · scroll to zoom</span>
                       <span className="h-3 w-px bg-border" />
                       {carts.length > RECENT && <>
