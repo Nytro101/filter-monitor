@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Activity, AlertTriangle, ArrowUpRight, BookOpen, Box, BrainCircuit, Database, Gauge, House, KeyRound, Moon, Move3d, Radio, Sun, Timer, Waves } from "lucide-react";
+import { Activity, AlertTriangle, ArrowUpRight, BookOpen, Box, BrainCircuit, ChevronDown, ChevronLeft, ChevronRight, Database, Gauge, House, KeyRound, Moon, Move3d, Radio, Sun, Timer, Waves } from "lucide-react";
 import { ModelsPage } from "@/Models";
 import { DataHub } from "@/DataHub";
 import { DocsPage } from "@/Docs";
@@ -24,6 +24,12 @@ import { fmt, pairs, parseDetail, strayFor, REMOVAL_LINE, setAccessCode, statusO
 import { useMonitor, type PerCart } from "@/lib/useMonitor";
 import { cn } from "@/lib/utils";
 
+const RECENT = 6;   // filters drawn in 3D unless "Show all" is on
+const headline = (status: string, left?: number | null) =>
+  status === "Healthy" ? `This filter is working.${left == null ? "" : ` About ${fmt(left)} liters left.`}`
+  : status === "Replace soon" ? `Replace this filter soon.${left == null ? "" : ` About ${fmt(left)} liters left.`}`
+  : status === "Replace now" ? "Replace this filter now."
+  : status === "Failed" ? "This filter failed." : "This filter is finished.";
 const ease = [0.16, 1, 0.3, 1] as const;
 const rise = { hidden: { opacity: 0, y: 14 }, show: { opacity: 1, y: 0, transition: { duration: 0.6, ease } } };
 const stagger = { show: { transition: { staggerChildren: 0.06 } } };
@@ -96,14 +102,14 @@ function metricCfgs(all: Point[], preds: Prediction[][]): Record<string, MetricC
   const rs = all.map((p) => p.removal).filter((v): v is number => v != null).sort((a, b) => a - b);
   const minR = Math.min(0.75, rs.length ? rs[Math.floor(rs.length * 0.03)] : 0.7);
   return {
-    removal: { key: "removal", title: "Particle removal", desc: "Each ribbon is one cartridge. Drops below the red plane are breakthrough.",
-      yLabel: "Removal", yMin: Math.max(0, Math.floor(minR * 20) / 20 - 0.05), yMax: 1, yFmt: (v) => fmt(v * 100, 0) + "%",
+    removal: { key: "removal", title: "Dirt caught", desc: "Each ribbon is one filter. Higher is better. Below the red line, replace it.",
+      yLabel: "Dirt caught", yMin: Math.max(0, Math.floor(minR * 20) / 20 - 0.05), yMax: 1, yFmt: (v) => fmt(v * 100, 0) + "%",
       threshold: { y: REMOVAL_LINE, label: "85% line" }, good: (t) => t },
-    dp: { key: "dp", title: "Pressure drop", desc: "Rising walls mean the cartridge is clogging.",
+    dp: { key: "dp", title: "Clogging", desc: "Higher means the filter is more clogged.",
       yLabel: "ΔP", yMin: 0, yMax: Math.max(1, ...dps) * 1.05, yFmt: (v) => fmt(v, 1), good: (t) => 1 - t },
-    after: { key: "after", title: "Scatter after filter", desc: "Particles getting through. Spikes are pulses or caused failures.",
+    after: { key: "after", title: "Dirt getting through", desc: "Lower is better. A sudden spike means a burst of dirt or a test failure.",
       yLabel: "Scatter", yMin: 0, yMax: Math.max(1, ...afs) * 1.05, yFmt: (v) => fmt(v, 0), good: (t) => 1 - Math.min(1, t * 2.2) },
-    left: { key: "left", title: "Liters left (model)", desc: "The ensemble's prediction as each cartridge aged.",
+    left: { key: "left", title: "Liters left", desc: "The computer's guess of water left, as each filter got older.",
       yLabel: "Liters left", yMin: 0, yMax: Math.max(50, ...lefts), yFmt: (v) => fmt(v, 0) + " L", good: (t) => Math.min(1, t * 2.5) },
   };
 }
@@ -115,6 +121,8 @@ export default function App() {
   const [cid, setCid] = useState<string | null>(null);
   const [metric, setMetric] = useState("removal");
   const [code, setCode] = useState("");
+  const [showAll, setShowAll] = useState(false);
+  const [details, setDetails] = useState(false);
 
   const carts = m.detail?.cartridges ?? [];
   useEffect(() => {
@@ -135,12 +143,15 @@ export default function App() {
 
   const cfgs = useMemo(() => metricCfgs(Object.values(per).flat(), carts.map((c) => m.data[c.id]?.preds ?? [])), [per, carts, m.data]);
   const cfg = cfgs[metric];
+  const recent = new Set(carts.slice(-RECENT).map((c) => c.id));
   const series: Series3D[] = carts.map((c, i) => ({
-    id: c.id, label: `C${i + 1}`, selected: c.id === cart?.id,
+    id: c.id, label: `#${i + 1}`, selected: c.id === cart?.id,
     points: metric === "left"
       ? (m.data[c.id]?.preds ?? []).filter((p) => p.liters_left != null).map((p) => ({ x: p.liters_used, y: p.liters_left! }))
       : (per[c.id] ?? []).filter((p) => p[metric as keyof Point] != null).map((p) => ({ x: p.liters, y: p[metric as keyof Point] as number })),
-  }));
+  })).filter((s) => showAll || s.selected || recent.has(s.id));
+  const index = carts.findIndex((c) => c.id === cart?.id);
+  const statusAt = (c: Cartridge) => statusOf(c, m.data[c.id]?.preds.at(-1) ?? c.latest_prediction, per[c.id]?.at(-1)?.removal);
 
   const viewOf = () => (location.hash === "#models" ? "models" : location.hash === "#hub" ? "hub" : location.hash === "#docs" ? "docs" : "live") as "live" | "models" | "hub" | "docs";
   const [view, setView] = useState(viewOf);
@@ -150,9 +161,9 @@ export default function App() {
   }, []);
   const headerRef = useRef<HTMLElement>(null);
   const mainRef = useRef<HTMLElement>(null);
-  const [spin, setSpin] = useState(true);
+  const [spin, setSpin] = useState(false);
   useIntro(headerRef);
-  useScrollReveal(mainRef, cart?.id);
+  useScrollReveal(mainRef, `${cart?.id}-${details}`);
 
   const unlock = async (e: React.FormEvent) => { e.preventDefault(); if (!code.trim()) return; setAccessCode(code); setCode(""); await m.reload(); };
 
@@ -203,32 +214,36 @@ export default function App() {
           <Card className="mb-5 border-bad/40"><CardContent className="pt-4 text-sm">Could not reach the API ({m.error}).</CardContent></Card>
         )}
 
-        {/* cartridge rail */}
-        <div className="mb-5 flex items-end gap-1 overflow-x-auto border-b">
-          {carts.map((c, i) => {
-            const st = statusOf(c, m.data[c.id]?.preds.at(-1) ?? c.latest_prediction, per[c.id]?.at(-1)?.removal);
-            const sel = c.id === cart?.id;
-            return (
-              <button key={c.id} onClick={() => setCid(c.id)}
-                className={cn("relative flex shrink-0 items-center gap-2 px-3.5 pt-1 pb-3 text-[14px] transition-colors",
-                  sel ? "text-foreground" : "text-muted-foreground hover:text-foreground")}>
-                <span className="size-2" style={{ background: `var(--${st.tone === "neutral" ? "muted-foreground" : st.tone})` }} />
-                <span className="font-medium">Cartridge {i + 1}</span>
-                <span className="text-[13px] text-muted-foreground">{st.label}</span>
-                {c.alert_count > 0 && <span className="num rounded-[3px] bg-warn/15 px-1.5 text-[12px] font-semibold text-warn">{c.alert_count}</span>}
-                <Spark points={(per[c.id] ?? []).map((p) => p.removal).filter((v): v is number => v != null)} active={sel} />
-                {sel && <motion.span layoutId="rail" className="absolute inset-x-0 -bottom-px h-0.5 bg-primary" transition={{ type: "spring", stiffness: 500, damping: 40 }} />}
-              </button>
-            );
-          })}
-        </div>
+        {/* filter picker */}
+        {cart && (
+          <div className="mb-5 flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="icon" aria-label="Older filter" disabled={index <= 0} onClick={() => setCid(carts[index - 1].id)}><ChevronLeft /></Button>
+            <Select value={cart.id} onValueChange={setCid}>
+              <SelectTrigger className="w-[260px]" aria-label="Choose a filter"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {carts.map((c, i) => <SelectItem key={c.id} value={c.id}>Filter {i + 1} of {carts.length} · {statusAt(c).label}</SelectItem>).reverse()}
+              </SelectContent>
+            </Select>
+            <Button variant="outline" size="icon" aria-label="Newer filter" disabled={index >= carts.length - 1} onClick={() => setCid(carts[index + 1].id)}><ChevronRight /></Button>
+            {index < carts.length - 1 && <Button variant="ghost" onClick={() => setCid(carts[carts.length - 1].id)}>Jump to newest</Button>}
+          </div>
+        )}
+
+        {cart && status && (
+          <div className="mb-5">
+            <h1 className="text-2xl font-semibold tracking-tight">{headline(status.label, lastPred?.liters_left)}</h1>
+            <p className="mt-1 text-[15px] text-muted-foreground">
+              {removal == null ? "No measurement for this filter yet." : `${cart.status === "active" ? "It is" : "At the end it was"} catching ${fmt(removal * 100)}% of the dirt. Replace a filter when this drops below ${REMOVAL_LINE * 100}%.`}
+            </p>
+          </div>
+        )}
 
         <AnimatePresence>
           {cart?.is_simulated ? (
             <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}
               className="mb-5 flex items-center gap-2.5 rounded-md border border-warn/30 bg-warn/5 px-4 py-2.5 text-[13.5px] text-muted-foreground">
               <AlertTriangle className="size-4 shrink-0 text-warn" />
-              <span><span className="font-semibold text-foreground">Simulated data.</span> This cartridge comes from the v0 simulator, not a real filter. Its numbers are not measured results.</span>
+              <span><span className="font-semibold text-foreground">Practice data.</span> A computer program made these numbers up. They are not from a real filter.</span>
             </motion.div>
           ) : null}
         </AnimatePresence>
@@ -259,7 +274,7 @@ export default function App() {
                       <RangeBar status={cart.status} lo={lastPred?.band_lo} hi={lastPred?.band_hi} mid={lastPred?.liters_left} max={Math.max(cart.rated_l * 1.5, lastPred?.band_hi ?? 0)} />
                     </div>
                     <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border bg-border">
-                      <Stat icon={<Waves />} label="Removal now" tip="Latest measured value: 1 − scatter after ÷ scatter before. Alarm below 85%."
+                      <Stat icon={<Waves />} label="Dirt caught now" tip="Latest measured value: 1 − scatter after ÷ scatter before. Alarm below 85%."
                         value={<AnimatedNumber value={removal == null ? null : removal * 100} decimals={1} suffix="%" />}
                         tone={removal != null && removal < REMOVAL_LINE ? "bad" : undefined} />
                       <Stat icon={<Gauge />} label="Liters used" value={<AnimatedNumber value={used} />} />
@@ -272,7 +287,7 @@ export default function App() {
                       <span>last seen {device?.last_seen ? new Date(device.last_seen).toLocaleString() : "never"}</span>
                     </div>
                     <Button asChild variant="outline" className="w-full justify-between">
-                      <a href={`/twin/?hh=${m.hid}&live=${cart.id}`}>Open this cartridge in the 3D twin <ArrowUpRight /></a>
+                      <a href={`/twin/?hh=${m.hid}&live=${cart.id}`}>Open this filter in the 3D twin <ArrowUpRight /></a>
                     </Button>
                   </CardContent>
                 </Card></Spotlight>
@@ -282,14 +297,14 @@ export default function App() {
                 <Spotlight className="h-full"><Card className="h-full overflow-hidden">
                   <CardHeader>
                     <div>
-                      <CardTitle>{cfg.title} · every cartridge in 3D</CardTitle>
-                      <CardDescription>{cfg.desc} Click a ribbon to open that cartridge.</CardDescription>
+                      <CardTitle>{cfg.title} · {showAll ? `all ${carts.length} filters` : "newest filters"}</CardTitle>
+                      <CardDescription>{cfg.desc} Click a ribbon to open that filter.</CardDescription>
                     </div>
                     <Tabs value={metric} onValueChange={setMetric}>
                       <TabsList>
-                        <TabsTrigger value="removal"><Waves />Removal</TabsTrigger>
-                        <TabsTrigger value="dp"><Gauge />ΔP</TabsTrigger>
-                        <TabsTrigger value="after"><Activity />Scatter</TabsTrigger>
+                        <TabsTrigger value="removal"><Waves />Dirt caught</TabsTrigger>
+                        <TabsTrigger value="dp"><Gauge />Clogging</TabsTrigger>
+                        <TabsTrigger value="after"><Activity />Getting through</TabsTrigger>
                         <TabsTrigger value="left"><Timer />Liters left</TabsTrigger>
                       </TabsList>
                     </Tabs>
@@ -301,6 +316,10 @@ export default function App() {
                     <div className="absolute bottom-3 left-4 flex items-center gap-3 rounded-md border bg-background/90 px-3 py-1.5 text-[12.5px] text-muted-foreground">
                       <Move3d className="size-3.5" /><span>drag to orbit · scroll to zoom</span>
                       <span className="h-3 w-px bg-border" />
+                      {carts.length > RECENT && <>
+                        <label className="flex cursor-pointer items-center gap-2">Show all {carts.length} <Switch checked={showAll} onCheckedChange={setShowAll} /></label>
+                        <span className="h-3 w-px bg-border" />
+                      </>}
                       <label className="flex cursor-pointer items-center gap-2">Auto-rotate <Switch checked={spin} onCheckedChange={setSpin} /></label>
                     </div>
                   </div>
@@ -308,6 +327,11 @@ export default function App() {
               </motion.div>
             </div>
 
+            <Button variant="outline" className="justify-self-start" aria-expanded={details} onClick={() => setDetails((v) => !v)}>
+              <ChevronDown className={cn("transition-transform", details && "rotate-180")} />{details ? "Hide technical details" : "Show technical details"}
+            </Button>
+
+            {details && <>
             {/* precise 2D charts */}
             <div className="grid gap-5 md:grid-cols-2">
               <ChartCard draw={`rem-${cart.id}-${P.length}`} title="Particle removal" desc={`Falling toward the dashed line means breakthrough. 1 − (after − stray) ÷ (before − stray), stray = ${strayFor(cart)} counts.`}>
@@ -334,6 +358,7 @@ export default function App() {
                 </CardContent>
               </Card>
             </motion.div>
+            </>}
           </motion.div>
         )}
 
@@ -363,21 +388,6 @@ function ChartCard({ title, desc, draw, children }: { title: string; desc: strin
   );
 }
 
-function Spark({ points, active }: { points: number[]; active: boolean }) {
-  const ref = useRef<SVGPathElement>(null);
-  const pts = points.length > 60 ? points.filter((_, i) => i % Math.ceil(points.length / 60) === 0) : points;
-  const lo = Math.min(...pts, 0.8), hi = Math.max(...pts, 1);
-  const dpath = pts.map((v, i) => `${i ? "L" : "M"}${(i / Math.max(1, pts.length - 1)) * 40},${14 - ((v - lo) / (hi - lo || 1)) * 12}`).join(" ");
-  useEffect(() => {
-    if (!ref.current || pts.length < 2) return;
-    const a = animate(svg.createDrawable(ref.current), { draw: ["0 0", "0 1"], duration: 900, ease: "inOutQuad" });
-    return () => { a.revert(); };
-  }, [dpath]);
-  if (pts.length < 2) return null;
-  return <svg viewBox="0 0 40 16" className="h-3.5 w-10"><path ref={ref} d={dpath} fill="none" strokeWidth={1.4}
-    stroke={active ? "var(--primary)" : "currentColor"} strokeOpacity={active ? 1 : 0.5} strokeLinejoin="round" strokeLinecap="round" /></svg>;
-}
-
 function RollBadge({ tone, label }: { tone: "ok" | "warn" | "bad" | "neutral"; label: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -402,7 +412,7 @@ function Stat({ icon, label, value, tip, tone }: { icon: React.ReactNode; label:
 
 function RangeBar({ lo, hi, mid, max, status }: { lo?: number | null; hi?: number | null; mid?: number | null; max: number; status: string }) {
   if (lo == null || hi == null || mid == null) return <div className="mt-3 text-[13px] text-muted-foreground">
-    {status === "active" ? "No prediction yet. The model runner has not scored this cartridge." : "This cartridge is finished, so the model no longer predicts it."}</div>;
+    {status === "active" ? "No prediction yet. The model runner has not scored this cartridge." : "This filter is finished, so there is no new guess for it."}</div>;
   const pct = (v: number) => `${Math.max(0, Math.min(100, (v / max) * 100))}%`;
   return (
     <div className="mt-4">
