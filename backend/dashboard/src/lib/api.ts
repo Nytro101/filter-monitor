@@ -1,7 +1,7 @@
 // Talks to the Worker on the same origin. Read-only: no keys ever live in the dashboard.
 export type Household = { id: string; name: string; is_demo: number };
 export type Prediction = {
-  cartridge_id?: string; ts: string; model?: string; liters_used: number; liters_left: number | null;
+  id?: number; cartridge_id?: string; ts: string; model?: string; liters_used: number; liters_left: number | null;
   band_lo: number | null; band_hi: number | null; p_fail_next_50l: number | null; current_removal: number | null;
   n_train?: number | null; n_train_failed?: number | null;
 };

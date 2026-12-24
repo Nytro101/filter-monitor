@@ -189,10 +189,12 @@ async function householdUpdates(env: Env, req: Request, hid: string, url: URL) {
   if (!isIso(since)) throw new HttpError(400, "since must be an ISO time");
   const sub = "SELECT c.id FROM cartridges c JOIN devices d ON d.id = c.device_id WHERE d.household_id = ?";
   const now = nowIso();
+  // The + stops SQLite searching by cartridge, which re-reads the household's whole history on every poll.
+  // It then searches by created_at and reads only rows newer than `since` (D1 bills per row read).
   const [r, e, p] = await env.DB.batch([
-    env.DB.prepare(`SELECT * FROM readings WHERE cartridge_id IN (${sub}) AND created_at > ? ORDER BY ts LIMIT 2000`).bind(hid, since),
-    env.DB.prepare(`SELECT * FROM events WHERE cartridge_id IN (${sub}) AND created_at > ? ORDER BY ts LIMIT 500`).bind(hid, since),
-    env.DB.prepare(`SELECT * FROM predictions WHERE cartridge_id IN (${sub}) AND created_at > ? ORDER BY ts LIMIT 500`).bind(hid, since),
+    env.DB.prepare(`SELECT * FROM readings WHERE +cartridge_id IN (${sub}) AND created_at > ? ORDER BY ts LIMIT 2000`).bind(hid, since),
+    env.DB.prepare(`SELECT * FROM events WHERE +cartridge_id IN (${sub}) AND created_at > ? ORDER BY ts LIMIT 500`).bind(hid, since),
+    env.DB.prepare(`SELECT * FROM predictions WHERE +cartridge_id IN (${sub}) AND created_at > ? ORDER BY ts LIMIT 500`).bind(hid, since),
   ]);
   return json({ server_time: now, readings: r.results, events: e.results, predictions: p.results });
 }

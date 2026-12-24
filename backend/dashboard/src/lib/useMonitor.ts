@@ -5,7 +5,13 @@ const POLL_MS = 10_000;
 export type PerCart = { readings: Reading[]; events: EventRow[]; preds: Prediction[] };
 export type Live = "connecting" | "live" | "error";
 
-/** Loads one household (all its cartridges) and keeps it fresh by polling /updates with the server's clock. */
+/** Appends the rows not already there (by database id). */
+function merge<T extends { id?: number }>(have: T[], more: T[] = []): T[] {
+  const ids = new Set(have.map((r) => r.id));
+  return [...have, ...more.filter((r) => r.id == null || !ids.has(r.id))];
+}
+
+/** Loads one household, plus the history of the cartridges asked for with load(), and keeps them fresh by polling /updates with the server's clock. */
 export function useMonitor() {
   const [households, setHouseholds] = useState<Household[]>([]);
   const [hid, setHid] = useState<string | null>(null);
@@ -15,6 +21,26 @@ export function useMonitor() {
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [error, setError] = useState<string | null>(null);
   const since = useRef<string | null>(null);
+  const asked = useRef(new Set<string>());   // cartridges whose history is loaded or loading
+
+  /** Fetches the history of any of these cartridges not fetched yet (every row read counts against D1's limit). */
+  const load = useCallback(async (ids: string[]) => {
+    const seen = asked.current;
+    await Promise.all(ids.filter((id) => !seen.has(id)).map(async (id) => {
+      seen.add(id);
+      try {
+        const [readings, events, preds] = await Promise.all([
+          api<Reading[]>(`/api/cartridges/${id}/readings?limit=5000`),
+          api<EventRow[]>(`/api/cartridges/${id}/events`),
+          api<Prediction[]>(`/api/cartridges/${id}/predictions`),
+        ]);
+        if (seen !== asked.current) return;   // the household changed meanwhile
+        setData((prev) => ({ ...prev, [id]: {   // keep rows a poll delivered while this was loading
+          readings: merge(readings, prev[id]?.readings), events: merge(events, prev[id]?.events), preds: merge(preds, prev[id]?.preds),
+        } }));
+      } catch { seen.delete(id); }   // tried again at the next refresh
+    }));
+  }, []);
 
   const loadHouseholds = useCallback(async () => {
     try {
@@ -30,34 +56,31 @@ export function useMonitor() {
   useEffect(() => {
     if (!hid) return;
     let stop = false, timer: ReturnType<typeof setTimeout>;
+    asked.current = new Set();
+    since.current = null;
+    setData({});
     (async () => {
       try {
         const d = await api<Detail>(`/api/households/${hid}`);
-        const all = await Promise.all(d.cartridges.map(async (c) => {
-          const [readings, events, preds] = await Promise.all([
-            api<Reading[]>(`/api/cartridges/${c.id}/readings?limit=5000`),
-            api<EventRow[]>(`/api/cartridges/${c.id}/events`),
-            api<Prediction[]>(`/api/cartridges/${c.id}/predictions`),
-          ]);
-          return [c.id, { readings, events, preds }] as const;
-        }));
         if (stop) return;
         since.current = d.server_time;
-        setDetail(d); setData(Object.fromEntries(all)); setLive("live"); setUpdatedAt(new Date());
+        setDetail(d); setLive("live"); setUpdatedAt(new Date());
       } catch (e) { if (!stop) { setError((e as Error).message); setLive("error"); } }
 
       const poll = async () => {
         if (stop || !since.current) return;
+        if (document.hidden) { timer = setTimeout(poll, POLL_MS); return; }   // nobody is looking
         try {
           const u = await api<Updates>(`/api/households/${hid}/updates?since=${encodeURIComponent(since.current)}`);
           since.current = u.server_time;
           if (u.readings.length || u.events.length || u.predictions.length) {
             setData((prev) => {
               const next = { ...prev };
-              const touch = (id: string) => (next[id] = { ...(next[id] ?? { readings: [], events: [], preds: [] }) });
-              for (const r of u.readings) { const p = touch(r.cartridge_id); p.readings = [...p.readings, r]; }
-              for (const e of u.events) { const p = touch(e.cartridge_id); p.events = [...p.events, e]; }
-              for (const x of u.predictions) { const p = touch(x.cartridge_id!); p.preds = [...p.preds, x]; }
+              // only cartridges we hold; the others get their full history when first asked for
+              const touch = (id: string) => (asked.current.has(id) ? (next[id] = { ...(next[id] ?? { readings: [], events: [], preds: [] }) }) : null);
+              for (const r of u.readings) { const p = touch(r.cartridge_id); if (p) p.readings = merge(p.readings, [r]); }
+              for (const e of u.events) { const p = touch(e.cartridge_id); if (p) p.events = merge(p.events, [e]); }
+              for (const x of u.predictions) { const p = touch(x.cartridge_id!); if (p) p.preds = merge(p.preds, [x]); }
               return next;
             });
             setDetail(await api<Detail>(`/api/households/${hid}`));
@@ -71,5 +94,5 @@ export function useMonitor() {
     return () => { stop = true; clearTimeout(timer); };
   }, [hid]);
 
-  return { households, hid, setHid, detail, data, live, updatedAt, error, reload: loadHouseholds };
+  return { households, hid, setHid, detail, data, load, live, updatedAt, error, reload: loadHouseholds };
 }

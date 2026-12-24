@@ -145,6 +145,9 @@ export default function App() {
   const cfgs = useMemo(() => metricCfgs(Object.values(per).flat(), carts.map((c) => m.data[c.id]?.preds ?? [])), [per, carts, m.data]);
   const cfg = cfgs[metric];
   const recent = new Set(carts.slice(-RECENT).map((c) => c.id));
+  // fetch history only for what is on screen
+  const onScreen = carts.filter((c) => showAll || c.id === cart?.id || recent.has(c.id)).map((c) => c.id);
+  useEffect(() => { m.load(onScreen); }, [onScreen.join(), m.updatedAt]);
   const series: Series3D[] = carts.map((c, i) => ({
     id: c.id, label: `#${i + 1}`, selected: c.id === cart?.id,
     points: metric === "left"
