@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type Detail, type EventRow, type Household, type Prediction, type Reading, type Updates } from "./api";
 
-const POLL_MS = 10_000;
+const POLL_MS = 30_000;       // the demo writes new data every 5 minutes; free Cloudflare plans cap requests per day
+const RETRY_MS = 5 * 60_000;  // wait this long before asking again for a history that failed
+const AT_ONCE = 2;            // cartridges loaded at the same time (3 requests each)
 export type PerCart = { readings: Reading[]; events: EventRow[]; preds: Prediction[] };
 export type Live = "connecting" | "live" | "error";
 
@@ -22,12 +24,16 @@ export function useMonitor() {
   const [error, setError] = useState<string | null>(null);
   const since = useRef<string | null>(null);
   const asked = useRef(new Set<string>());   // cartridges whose history is loaded or loading
+  const failed = useRef(new Map<string, number>());   // when each failed load happened
 
   /** Fetches the history of any of these cartridges not fetched yet (every row read counts against D1's limit). */
   const load = useCallback(async (ids: string[]) => {
     const seen = asked.current;
-    await Promise.all(ids.filter((id) => !seen.has(id)).map(async (id) => {
-      seen.add(id);
+    const queue = ids.filter((id) => !seen.has(id) && Date.now() - (failed.current.get(id) ?? 0) > RETRY_MS);
+    queue.forEach((id) => seen.add(id));
+    const next = async (): Promise<void> => {
+      const id = queue.shift();
+      if (!id || seen !== asked.current) return;
       try {
         const [readings, events, preds] = await Promise.all([
           api<Reading[]>(`/api/cartridges/${id}/readings?limit=5000`),
@@ -38,8 +44,13 @@ export function useMonitor() {
         setData((prev) => ({ ...prev, [id]: {   // keep rows a poll delivered while this was loading
           readings: merge(readings, prev[id]?.readings), events: merge(events, prev[id]?.events), preds: merge(preds, prev[id]?.preds),
         } }));
-      } catch { seen.delete(id); }   // tried again at the next refresh
-    }));
+      } catch {   // stop here: if the server is refusing, asking for the rest makes it worse
+        [id, ...queue.splice(0)].forEach((x) => { seen.delete(x); failed.current.set(x, Date.now()); });
+        return;
+      }
+      return next();
+    };
+    await Promise.all(Array.from({ length: AT_ONCE }, next));
   }, []);
 
   const loadHouseholds = useCallback(async () => {

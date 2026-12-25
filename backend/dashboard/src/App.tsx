@@ -25,7 +25,8 @@ import { fmt, pairs, parseDetail, strayFor, REMOVAL_LINE, setAccessCode, statusO
 import { useMonitor, type PerCart } from "@/lib/useMonitor";
 import { cn } from "@/lib/utils";
 
-const RECENT = 6;   // filters drawn in 3D unless "Show all" is on
+const RECENT = 6;   // filters drawn in 3D
+const MORE = 24;    // with "Show more" on; every filter drawn costs 3 requests
 const headline = (status: string, left?: number | null) =>
   status === "Healthy" ? `This filter is working.${left == null ? "" : ` About ${fmt(left)} liters left.`}`
   : status === "Replace soon" ? `Replace this filter soon.${left == null ? "" : ` About ${fmt(left)} liters left.`}`
@@ -144,16 +145,16 @@ export default function App() {
 
   const cfgs = useMemo(() => metricCfgs(Object.values(per).flat(), carts.map((c) => m.data[c.id]?.preds ?? [])), [per, carts, m.data]);
   const cfg = cfgs[metric];
-  const recent = new Set(carts.slice(-RECENT).map((c) => c.id));
+  const recent = new Set(carts.slice(showAll ? -MORE : -RECENT).map((c) => c.id));
   // fetch history only for what is on screen
-  const onScreen = carts.filter((c) => showAll || c.id === cart?.id || recent.has(c.id)).map((c) => c.id);
+  const onScreen = carts.filter((c) => c.id === cart?.id || recent.has(c.id)).map((c) => c.id);
   useEffect(() => { m.load(onScreen); }, [onScreen.join(), m.updatedAt]);
   const series: Series3D[] = carts.map((c, i) => ({
     id: c.id, label: `#${i + 1}`, selected: c.id === cart?.id,
     points: metric === "left"
       ? (m.data[c.id]?.preds ?? []).filter((p) => p.liters_left != null).map((p) => ({ x: p.liters_used, y: p.liters_left! }))
       : (per[c.id] ?? []).filter((p) => p[metric as keyof Point] != null).map((p) => ({ x: p.liters, y: p[metric as keyof Point] as number })),
-  })).filter((s) => showAll || s.selected || recent.has(s.id));
+  })).filter((s) => s.selected || recent.has(s.id));
   const index = carts.findIndex((c) => c.id === cart?.id);
   const statusAt = (c: Cartridge) => statusOf(c, m.data[c.id]?.preds.at(-1) ?? c.latest_prediction, per[c.id]?.at(-1)?.removal);
 
@@ -302,7 +303,7 @@ export default function App() {
                 <Spotlight className="h-full"><Card className="h-full overflow-hidden">
                   <CardHeader className="flex-wrap gap-3">
                     <div>
-                      <CardTitle>{cfg.title} · {showAll ? `all ${carts.length} filters` : "newest filters"}</CardTitle>
+                      <CardTitle>{cfg.title} · {"newest filters"}</CardTitle>
                       <CardDescription>{cfg.desc} Click a ribbon to open that filter.</CardDescription>
                     </div>
                     <Tabs value={metric} onValueChange={setMetric}>
@@ -322,7 +323,7 @@ export default function App() {
                       <Move3d className="size-3.5" /><span>drag to orbit · scroll to zoom</span>
                       <span className="h-3 w-px bg-border" />
                       {carts.length > RECENT && <>
-                        <label className="flex cursor-pointer items-center gap-2">Show all {carts.length} <Switch checked={showAll} onCheckedChange={setShowAll} /></label>
+                        <label className="flex cursor-pointer items-center gap-2">Show more <Switch checked={showAll} onCheckedChange={setShowAll} /></label>
                         <span className="h-3 w-px bg-border" />
                       </>}
                       <label className="flex cursor-pointer items-center gap-2">Auto-rotate <Switch checked={spin} onCheckedChange={setSpin} /></label>
@@ -372,7 +373,7 @@ export default function App() {
 
         {view === "live" && <p className="mt-8 max-w-3xl text-[13px] leading-relaxed text-muted-foreground">
           Status labels use display rules (85% removal line, 50 L warning), not the model. Liters left comes from the calibrated
-          ensemble trained on past cartridges. Data refreshes every 10 seconds.
+          ensemble trained on past cartridges. Data refreshes every 30 seconds.
         </p>}
       </main>
     </TooltipProvider>

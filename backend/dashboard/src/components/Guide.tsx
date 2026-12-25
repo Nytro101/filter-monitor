@@ -17,7 +17,7 @@ const SECTIONS: { title: string; intro: string; items: Item[] }[] = [
     ["Liters used", "Water that has gone through this filter."],
     ["Fail in next 50 L", "The computer's estimate of the chance it wears out soon."],
     ["Alerts", "Times the system noticed a sudden change."],
-    ["3D graph", "Each ribbon is one filter. Drag to turn it, scroll to zoom, click a ribbon to open it. The buttons above change what it shows. “Show all” adds older filters."],
+    ["3D graph", "Each ribbon is one filter. Drag to turn it, scroll to zoom, click a ribbon to open it. The buttons above change what it shows. “Show more” adds some older filters."],
     ["Show technical details", "Opens more charts and a history of what happened to the filter."],
     ["Access code and Unlock", "Only needed to see a private household. Ask the site owner for the code."],
   ] },
